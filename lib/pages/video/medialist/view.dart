@@ -4,6 +4,7 @@ import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/flutter/refresh_indicator.dart';
+import 'package:PiliPlus/common/widgets/hidden_overlay.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/stat/stat.dart';
@@ -13,6 +14,9 @@ import 'package:PiliPlus/models_new/media_list/media_list.dart';
 import 'package:PiliPlus/models_new/video/video_detail/episode.dart';
 import 'package:PiliPlus/pages/common/slide/common_slide_page.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
+import 'package:PiliPlus/utils/filter/fav_filter.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
+import 'package:PiliPlus/utils/filter/filter_store.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/scroll_offset_helper.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -33,6 +37,7 @@ class MediaListPanel extends CommonSlidePage {
     required this.onReverse,
     required this.loadPrevious,
     this.onDelete,
+    this.filterFavorites = false,
   });
 
   final RxList<MediaListItemModel> mediaList;
@@ -45,6 +50,7 @@ class MediaListPanel extends CommonSlidePage {
   final VoidCallback onReverse;
   final RefreshCallback? loadPrevious;
   final void Function(MediaListItemModel item, int index)? onDelete;
+  final bool filterFavorites;
 
   @override
   State<MediaListPanel> createState() => _MediaListPanelState();
@@ -54,10 +60,17 @@ class _MediaListPanelState extends State<MediaListPanel>
     with SingleTickerProviderStateMixin, CommonSlideMixin, ScrollOffsetMixin {
   @override
   final scrollController = ScrollController();
+  bool _requestedEmptyLoad = false;
   @override
   late final int itemIndex;
   @override
-  int get itemCount => widget.mediaList.length;
+  int get itemCount => _visibleMediaList.length;
+
+  List<MediaListItemModel> get _visibleMediaList => widget.filterFavorites
+      ? widget.mediaList
+            .where((item) => !FavFilter.decideMedia(item).shouldRemove)
+            .toList(growable: false)
+      : widget.mediaList;
 
   @override
   void initState() {
@@ -65,7 +78,7 @@ class _MediaListPanelState extends State<MediaListPanel>
     final bvid = widget.bvid;
     itemIndex = max(
       0,
-      widget.mediaList.indexWhere((item) => item.bvid == bvid),
+      _visibleMediaList.indexWhere((item) => item.bvid == bvid),
     );
     if (itemIndex > 0) {
       WidgetsBinding.instance.addPostFrameCallback(jumpToCurrent);
@@ -123,7 +136,13 @@ class _MediaListPanelState extends State<MediaListPanel>
               ],
             ),
           ),
-          Expanded(child: enableSlide ? slideList() : buildList()),
+          Expanded(
+            child: ValueListenableBuilder<int>(
+              valueListenable: FilterStore.revision,
+              builder: (context, _, __) =>
+                  enableSlide ? slideList() : buildList(),
+            ),
+          ),
         ],
       ),
     );
@@ -141,33 +160,66 @@ class _MediaListPanelState extends State<MediaListPanel>
 
   Widget _buildList() {
     final showDelBtn = widget.onDelete != null && widget.mediaList.length > 1;
-    return CustomScrollView(
-      controller: scrollController,
-      physics: const AlwaysScrollableScrollPhysics(),
-      slivers: [
-        SliverPadding(
-          padding: EdgeInsets.only(
-            top: 7,
-            bottom: MediaQuery.viewPaddingOf(context).bottom + 100,
-          ),
-          sliver: Obx(
-            () => SliverFixedExtentList.builder(
-              itemExtent: 112,
-              itemCount: widget.mediaList.length,
-              itemBuilder: (context, index) {
-                if (index == widget.mediaList.length - 1 &&
-                    (widget.count == null ||
-                        widget.mediaList.length < widget.count!)) {
-                  widget.loadMoreMedia();
-                }
-                final item = widget.mediaList[index];
-                final isCurr = item.bvid == widget.bvid;
-                return _buildItem(index, item, isCurr, showDelBtn);
-              },
+    return ValueListenableBuilder<int>(
+      valueListenable: FilterStore.revision,
+      builder: (context, _, __) => CustomScrollView(
+        controller: scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.only(
+              top: 7,
+              bottom: MediaQuery.viewPaddingOf(context).bottom + 100,
             ),
+            sliver: Obx(() {
+              final visible = _visibleMediaList;
+              if (visible.isEmpty &&
+                  !_requestedEmptyLoad &&
+                  (widget.count == null ||
+                      widget.mediaList.length < widget.count!)) {
+                _requestedEmptyLoad = true;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  _requestedEmptyLoad = false;
+                  if (mounted) widget.loadMoreMedia();
+                });
+              }
+              return SliverFixedExtentList.builder(
+                itemExtent: 112,
+                itemCount: visible.length,
+                itemBuilder: (context, index) {
+                  if (index == visible.length - 1 &&
+                      (widget.count == null ||
+                          widget.mediaList.length < widget.count!)) {
+                    widget.loadMoreMedia();
+                  }
+                  final item = visible[index];
+                  final isCurr = item.bvid == widget.bvid;
+                  final card = _buildItem(
+                    widget.mediaList.indexOf(item),
+                    item,
+                    isCurr,
+                    showDelBtn,
+                  );
+                  if (!widget.filterFavorites) return card;
+                  final decision = FavFilter.decideMedia(item);
+                  if (!decision.isHidden) return card;
+                  return decision.action == FilterAction.collapse
+                      ? HiddenCollapse(
+                          label: '已隐藏收藏视频',
+                          decision: decision,
+                          child: card,
+                        )
+                      : HiddenOverlay(
+                          label: '已隐藏收藏视频',
+                          decision: decision,
+                          child: card,
+                        );
+                },
+              );
+            }),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

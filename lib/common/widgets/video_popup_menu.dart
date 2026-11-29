@@ -4,11 +4,13 @@ import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/home/rcmd/result.dart';
 import 'package:PiliPlus/models/model_video.dart';
 import 'package:PiliPlus/models_new/space/space_archive/item.dart';
+import 'package:PiliPlus/pages/filter_rules/block_uid_dialog.dart';
 import 'package:PiliPlus/pages/mine/controller.dart';
 import 'package:PiliPlus/pages/search/widgets/search_text.dart';
 import 'package:PiliPlus/pages/video/ai_conclusion/view.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -36,6 +38,15 @@ class VideoPopupMenu extends StatelessWidget {
     this.onRemove,
     this.menuItemHeight = 45,
   });
+
+  int? get _itemId {
+    final item = videoItem;
+    if (item is BaseVideoItemModel) return item.aid;
+    if (item is SpaceArchiveItem) {
+      return int.tryParse(item.param ?? '');
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -261,58 +272,18 @@ class VideoPopupMenu extends StatelessWidget {
                       }
                     },
                   ),
-                  _VideoCustomAction(
-                    '拉黑：${videoItem.owner.name}',
-                    const Icon(MdiIcons.cancel, size: 16),
-                    () => showDialog(
-                      context: context,
-                      builder: (context) {
-                        return AlertDialog(
-                          title: const Text('提示'),
-                          content: Text(
-                            '确定拉黑:${videoItem.owner.name}(${videoItem.owner.mid})?'
-                            '\n\n注：被拉黑的Up可以在隐私设置-黑名单管理中解除',
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () {
-                                Get.back();
-                                Pref.setBlackMid(videoItem.owner.mid!);
-                                onRemove?.call();
-                              },
-                              child: const Text('本地屏蔽'),
-                            ),
-                            TextButton(
-                              onPressed: Get.back,
-                              child: Text(
-                                '取消',
-                                style: TextStyle(
-                                  color: ColorScheme.of(context).outline,
-                                ),
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: () async {
-                                Get.back();
-                                final res = await VideoHttp.relationMod(
-                                  mid: videoItem.owner.mid!,
-                                  act: 5,
-                                  reSrc: 11,
-                                );
-                                if (res.isSuccess) {
-                                  onRemove?.call();
-                                } else {
-                                  res.toast();
-                                }
-                              },
-                              child: const Text('确认'),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
                 ],
+                _VideoCustomAction(
+                  '隐藏（本地）：${videoItem.owner.name}',
+                  const Icon(Icons.block_outlined, size: 16),
+                  () => showBlockUserDialog(
+                    context,
+                    uid: videoItem.owner.mid!,
+                    nickname: videoItem.owner.name!,
+                    presets: const {FilterTarget.video},
+                    itemId: _itemId,
+                  ),
+                ),
                 _VideoCustomAction(
                   "${MineController.anonymity.value ? '退出' : '进入'}无痕模式",
                   MineController.anonymity.value

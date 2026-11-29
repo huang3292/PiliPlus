@@ -1,4 +1,5 @@
 import 'package:PiliPlus/common/widgets/avatars.dart';
+import 'package:PiliPlus/common/widgets/hidden_overlay.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
@@ -7,6 +8,8 @@ import 'package:PiliPlus/pages/dynamics/widgets/author_panel.dart';
 import 'package:PiliPlus/pages/dynamics/widgets/dyn_content.dart';
 import 'package:PiliPlus/pages/dynamics/widgets/interaction.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
+import 'package:PiliPlus/utils/filter/filter_store.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -42,6 +45,13 @@ class DynamicPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: FilterStore.revision,
+      builder: (context, _, __) => _buildPanel(context),
+    );
+  }
+
+  Widget _buildPanel(BuildContext context) {
     if (item.visible == false) {
       return const SizedBox.shrink();
     }
@@ -60,7 +70,7 @@ class DynamicPanel extends StatelessWidget {
 
     void showMore() => _imageSaveDialog(context, authorWidget.morePanel);
 
-    final child = Material(
+    Widget child = Material(
       type: MaterialType.transparency,
       child: InkWell(
         onTap:
@@ -121,6 +131,20 @@ class DynamicPanel extends StatelessWidget {
         ),
       ),
     );
+    final decision = DynamicsDataModel.decisionFor(item);
+    if (decision.isHidden) {
+      child = decision.action == FilterAction.collapse
+          ? HiddenCollapse(
+              label: '已隐藏动态',
+              decision: decision,
+              child: child,
+            )
+          : HiddenOverlay(
+              label: '已隐藏动态',
+              decision: decision,
+              child: child,
+            );
+    }
     if (isSave || (isDetail && !isDetailPortraitW)) {
       return child;
     }

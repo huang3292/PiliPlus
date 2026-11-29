@@ -8,6 +8,10 @@ abstract class CommonListController<R, T> extends CommonController<R, T> {
   bool get endIfNullOrEmpty => true;
   bool get hasFooter => false;
 
+  /// 少数列表会在数据层按“直接移除”过滤；整页被移除时继续取下一页，
+  /// 不把“过滤后为空”误判成服务端到底。
+  bool get continueWhenEmpty => false;
+
   @override
   Rx<LoadingState<List<T>?>> loadingState =
       LoadingState<List<T>?>.loading().obs;
@@ -29,6 +33,13 @@ abstract class CommonListController<R, T> extends CommonController<R, T> {
       if (!customHandleResponse(isRefresh, res)) {
         final dataList = getDataList(response);
         if (dataList == null || dataList.isEmpty) {
+          if (continueWhenEmpty) {
+            page++;
+            if (isRefresh) loadingState.value = Success(<T>[]);
+            isLoading = false;
+            if (!isEnd) await queryData(false);
+            return;
+          }
           if (endIfNullOrEmpty) isEnd = true;
           if (isRefresh) {
             loadingState.value = Success(dataList);
