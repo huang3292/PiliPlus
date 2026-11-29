@@ -4,7 +4,7 @@ import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/filter/filter_store.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 
-/// 数据层唯一该问的地方：把「规则、B 站黑名单、旧关键词过滤」三套判断收敛成一次判定，
+/// 数据层唯一该问的地方：把「结构化规则、B 站黑名单」收敛成一次判定，
 /// 并把结果交给渲染层。
 abstract final class FilterJudge {
   /// 返回 true 表示这一条直接从列表里去掉（用户选了「直接移除」，或者这条列表
@@ -14,9 +14,8 @@ abstract final class FilterJudge {
     required FilterTarget target,
     required Object? markKey,
     required FilterSubject subject,
-    bool legacyHit = false,
   }) {
-    final decision = decide(target: target, subject: subject, legacyHit: legacyHit);
+    final decision = decide(target: target, subject: subject);
     if (!decision.isHidden) return false;
     if (markKey == null || decision.shouldRemove) return true;
     FilterMarks.put(target, markKey, decision);
@@ -26,18 +25,14 @@ abstract final class FilterJudge {
   static FilterDecision decide({
     required FilterTarget target,
     required FilterSubject subject,
-    bool legacyHit = false,
   }) {
-    if (!FilterStore.engine.hasActiveRules &&
-        !legacyHit &&
-        !blacklisted(subject.uid)) {
+    if (!FilterStore.engine.hasActiveRules && !blacklisted(subject.uid)) {
       return const FilterDecision.pass();
     }
     return FilterStore.engine.decide(
       target: target,
       subject: subject,
       blacklisted: blacklisted(subject.uid),
-      legacyHit: legacyHit,
     );
   }
 

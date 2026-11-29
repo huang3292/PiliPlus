@@ -7,6 +7,7 @@ import 'package:PiliPlus/models_new/fav/fav_detail/media.dart';
 import 'package:PiliPlus/pages/common/multi_select/base.dart';
 import 'package:PiliPlus/pages/common/search/common_search_controller.dart';
 import 'package:PiliPlus/pages/fav_detail/controller.dart';
+import 'package:PiliPlus/utils/filter/fav_filter.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:get/get.dart';
 
@@ -23,6 +24,9 @@ class FavSearchController
   late bool isOwner;
   late dynamic count;
   late dynamic title;
+
+  @override
+  bool get continueWhenEmpty => true;
 
   @override
   void onInit() {
@@ -53,7 +57,11 @@ class FavSearchController
     if (response.hasMore == false) {
       isEnd = true;
     }
-    return response.medias;
+    final medias = response.medias;
+    if (medias == null || medias.isEmpty) isEnd = true;
+    return medias
+        ?.where((item) => !FavFilter.decide(item).shouldRemove)
+        .toList(growable: false);
   }
 
   @override

@@ -36,7 +36,12 @@ class _FavSortPageState extends State<FavSortPage> with ReorderMixin {
         if (_favDetailController.loadingState.value case Success(
           :final response,
         )) {
-          sortList.addAll(response!.skip(sortList.length));
+          final seen = sortList
+              .map((item) => '${item.id}:${item.type}')
+              .toSet();
+          for (final item in response!) {
+            if (seen.add('${item.id}:${item.type}')) sortList.add(item);
+          }
           if (mounted) {
             setState(() {});
           }

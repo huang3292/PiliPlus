@@ -3,8 +3,114 @@
 library;
 
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
+import 'package:PiliPlus/utils/filter/legacy_ban_word.dart';
 
 abstract final class FilterMigration {
+  static const legacyKeys = [
+    'banWordForReply',
+    'banWordForRecommend',
+    'banWordForZone',
+    'banWordForDyn',
+  ];
+
+  /// 把四个旧关键词 key 安全迁成 v2 规则。旧 key 原文由调用方先备份；
+  /// 已迁移后若旧串又变化，只合并新增片段，不删除用户后来编辑过的规则。
+  static ({FilterConfig config, bool changed}) mergeLegacy(
+    FilterConfig config,
+    Map<String, String> values,
+  ) {
+    final first = config.legacySnapshot.isEmpty;
+    final rules = [...config.rules];
+    final warnings = [...config.warnings];
+    var nextId = 1;
+    for (final rule in config.rules) {
+      if (rule.id >= nextId) nextId = rule.id + 1;
+    }
+    for (final entry in config.officialBlacklist) {
+      if (entry.id >= nextId) nextId = entry.id + 1;
+    }
+    for (final exempt in config.exempts) {
+      if (exempt.id >= nextId) nextId = exempt.id + 1;
+    }
+    var added = 0;
+    var changed = first;
+
+    for (final key in legacyKeys) {
+      final current = values[key] ?? '';
+      final previous = config.legacySnapshot[key];
+      if (!first && current == previous) continue;
+      changed = true;
+      if (current.isEmpty) {
+        if (!first && previous?.isNotEmpty == true) {
+          warnings.add('旧关键词「$key」后来被清空，已迁移的规则仍保留，可在本地隐藏里删除');
+        }
+        continue;
+      }
+      final (target, field) = switch (key) {
+        'banWordForReply' => (FilterTarget.reply, FilterField.replyContent),
+        'banWordForRecommend' => (FilterTarget.video, FilterField.videoTitle),
+        'banWordForZone' => (FilterTarget.video, FilterField.videoZone),
+        'banWordForDyn' => (FilterTarget.dyn, FilterField.dynText),
+        _ => throw ArgumentError.value(key, 'key'),
+      };
+      final previousFragments = LegacyBanWord.split(previous ?? '');
+      for (final fragment in LegacyBanWord.split(current)) {
+        if (previousFragments.contains(fragment)) continue;
+        final condition = LegacyBanWord.condition(fragment, field);
+        if (condition.problem() != null) {
+          warnings.add('旧关键词「$key」里有一段读不出来，已跳过：$fragment');
+          continue;
+        }
+        final rule = FilterRule(
+          id: nextId,
+          targets: {target},
+          source: FilterSource.legacy,
+          conditions: [condition],
+        );
+        if (rules.any((old) => _sameRule(old, rule))) continue;
+        rules.add(rule);
+        nextId++;
+        added++;
+      }
+    }
+
+    if (added > 0) {
+      warnings.add('已把旧关键词迁移成 $added 条本地隐藏规则，原设置已备份');
+    } else if (!first && changed) {
+      warnings.add('检测到旧关键词在迁移后又有变化，已检查并合并新增内容');
+    }
+    return (
+      config: config.copyWith(
+        rules: rules,
+        warnings: warnings,
+        legacySnapshot: {
+          for (final key in legacyKeys) key: values[key] ?? '',
+        },
+      ),
+      changed: changed,
+    );
+  }
+
+  static bool _sameRule(FilterRule a, FilterRule b) {
+    if (a.targets.length != 1 ||
+        b.targets.length != 1 ||
+        a.targets.first != b.targets.first ||
+        a.enabled != b.enabled ||
+        a.action != b.action ||
+        a.conditions.length != 1 ||
+        b.conditions.length != 1) {
+      return false;
+    }
+    final x = a.conditions.single;
+    final y = b.conditions.single;
+    return x.field == y.field &&
+        x.op == y.op &&
+        x.caseSensitive == y.caseSensitive &&
+        x.matchOrig == y.matchOrig &&
+        x.values.length == y.values.length &&
+        x.values.first == y.values.first;
+  }
+
   /// v1 的一条规则 = 一个字段 + 一种匹配 + 一个值。字段名和匹配方式在
   /// v2 里都换了，所以逐条翻译；`content` 要按范围落到不同字段，
   /// 一条可能变成多条。

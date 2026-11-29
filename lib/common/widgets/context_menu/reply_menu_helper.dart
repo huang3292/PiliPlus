@@ -33,42 +33,44 @@ void showReplyCopyDialog(
               buttonItems.add(
                 ContextMenuButtonItem(
                   onPressed: () {
-                    String text = RegExp.escape(state.selectedText!);
-                    if (ReplyGrpc.enableFilter) text = '|$text';
-
+                    final selected = state.selectedText!;
                     showConfirmDialog(
                       context: context,
-                      title: const Text('是否确认评论过滤的变更：'),
-                      content: Text.rich(
-                        TextSpan(
-                          text: ReplyGrpc.replyRegExp.pattern,
-                          children: [
-                            TextSpan(
-                              text: text,
-                              style: const TextStyle(
-                                color: Colors.green,
-                                fontWeight: .bold,
+                      title: const Text('加入本地隐藏？'),
+                      content: Text('评论正文 包含「$selected」'),
+                      onConfirm: () async {
+                        final exists = FilterStore.config.rules.any(
+                          (rule) =>
+                              rule.enabled &&
+                              rule.targets.contains(FilterTarget.reply) &&
+                              rule.conditions.length == 1 &&
+                              rule.conditions.single.field ==
+                                  FilterField.replyContent &&
+                              rule.conditions.single.op == FilterOp.contains &&
+                              rule.conditions.single.values.single == selected,
+                        );
+                        if (exists) {
+                          SmartDialog.showToast('这条规则已经存在');
+                          return;
+                        }
+                        await FilterStore.upsert(
+                          FilterRule(
+                            id: FilterStore.nextId(),
+                            targets: const {FilterTarget.reply},
+                            conditions: [
+                              FilterCondition(
+                                field: FilterField.replyContent,
+                                op: FilterOp.contains,
+                                values: [selected],
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      onConfirm: () {
-                        final filter = ReplyGrpc.replyRegExp.pattern + text;
-                        ReplyGrpc.replyRegExp = RegExp(
-                          filter,
-                          caseSensitive: true,
+                            ],
+                          ),
                         );
-                        ReplyGrpc.enableFilter = true;
-                        GStorage.setting.put(
-                          SettingBoxKey.banWordForReply,
-                          filter,
-                        );
-                        SmartDialog.showToast('已保存');
+                        SmartDialog.showToast('已加入本地隐藏');
                       },
                     );
                   },
-                  label: '加入过滤',
+                  label: '加入本地隐藏',
                 ),
               );
             }

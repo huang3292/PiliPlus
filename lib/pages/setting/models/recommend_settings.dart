@@ -58,18 +58,6 @@ List<SettingsModel> get recommendSettings => [
     onChanged: (value) => RecommendFilter.minLikeRatioForRecommend = value,
     filterScope: 'Web推荐、热门、分区',
   ),
-  getBanWordModel(
-    title: '标题关键词过滤',
-    key: SettingBoxKey.banWordForRecommend,
-    onChanged: (value) => RecommendFilter.titleRegExp = value,
-    banScope: '推荐、热门、分区、相关视频',
-  ),
-  getBanWordModel(
-    title: '分区关键词过滤',
-    key: SettingBoxKey.banWordForZone,
-    onChanged: (value) => RecommendFilter.zoneRegExp = value,
-    banScope: 'App推荐、热门、分区',
-  ),
   getVideoFilterSelectModel(
     title: '视频时长',
     suffix: 's',

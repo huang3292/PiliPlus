@@ -8,7 +8,7 @@ import 'package:PiliPlus/utils/storage_pref.dart';
 ///
 /// 分成两类，语义不一样，别再混着用：
 /// - 「不够好看」：时长/播放量/点赞比阈值，命中就不进列表，属于推荐质量过滤；
-/// - 「要隐藏」：自定义规则、B 站黑名单、旧关键词过滤，命中后条目照常入列表，
+/// - 「要隐藏」：自定义规则、B 站黑名单、迁移后的旧关键词规则，命中后条目照常入列表，
 ///   由卡片按设置渲染成占位卡或直接移除。
 abstract final class RecommendFilter {
   static int minDurationForRcmd = Pref.minDurationForRcmd;
@@ -16,15 +16,6 @@ abstract final class RecommendFilter {
   static int minLikeRatioForRecommend = Pref.minLikeRatioForRecommend;
   static bool exemptFilterForFollowed = Pref.exemptFilterForFollowed;
   static bool applyFilterToRelatedVideos = Pref.applyFilterToRelatedVideos;
-
-  /// 旧「标题关键词」，只匹配标题。
-  static RegExp titleRegExp = RegExp(
-    Pref.banWordForRecommend,
-    caseSensitive: false,
-  );
-
-  /// 旧「分区关键词」，只匹配分区名（tname），不会被当成标题匹配。
-  static RegExp zoneRegExp = RegExp(Pref.banWordForZone, caseSensitive: false);
 
   /// [zone] 只有热门/排行/App 推荐给得到，缺了就不参与分区判定。
   /// 返回 null 表示这条不进列表；否则是隐藏结论，未命中为 pass。
@@ -55,7 +46,6 @@ abstract final class RecommendFilter {
       videoTitle: item.title,
       videoZone: zone,
     ),
-    legacyHit: _legacyHit(item.title, zone),
   );
 
   static bool _tooWeak(
@@ -75,14 +65,5 @@ abstract final class RecommendFilter {
         view > -1 &&
         like > -1 &&
         like * 100 < minLikeRatioForRecommend * view;
-  }
-
-  static bool _legacyHit(String title, String? zone) {
-    if (titleRegExp.pattern.isNotEmpty && titleRegExp.hasMatch(title)) {
-      return true;
-    }
-    return zone != null &&
-        zoneRegExp.pattern.isNotEmpty &&
-        zoneRegExp.hasMatch(zone);
   }
 }

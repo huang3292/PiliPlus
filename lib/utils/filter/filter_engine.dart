@@ -150,14 +150,11 @@ class FilterEngine {
     return _compiled[key] = built;
   }
 
-  /// 优先级：手动例外 → 明确隐藏 → B 站黑名单 → 其余规则 → 旧关键词过滤。
-  /// [legacyHit] 由调用方按各范围自己的字段算出来（旧表达式匹配的字段和
-  /// 新规则不完全一样），这里只负责排在最后。
+  /// 优先级：手动例外 → 明确隐藏 → B 站黑名单 → 手动规则 → 迁移来的旧关键词。
   FilterDecision decide({
     required FilterTarget target,
     required FilterSubject subject,
     bool blacklisted = false,
-    bool legacyHit = false,
   }) {
     for (final exempt in _config.exempts) {
       if (exempt.uid == subject.uid && subject.uid != null) {
@@ -179,16 +176,21 @@ class FilterEngine {
       );
     }
 
-    final general = _firstHit(target, subject, explicitOnly: false);
+    final general = _firstHit(
+      target,
+      subject,
+      explicitOnly: false,
+      legacyOnly: false,
+    );
     if (general != null) return general;
 
-    if (legacyHit) {
-      return FilterDecision.hidden(
-        action: _config.actionFor(target),
-        source: FilterSource.legacy,
-        reason: '命中旧关键词过滤',
-      );
-    }
+    final legacy = _firstHit(
+      target,
+      subject,
+      explicitOnly: false,
+      legacyOnly: true,
+    );
+    if (legacy != null) return legacy;
     return const FilterDecision.pass();
   }
 
@@ -196,16 +198,20 @@ class FilterEngine {
     FilterTarget target,
     FilterSubject subject, {
     required bool explicitOnly,
+    bool legacyOnly = false,
   }) {
     for (final rule in _config.rules) {
       if (!rule.enabled || !rule.targets.contains(target)) continue;
       if (rule.source.isExplicit != explicitOnly) continue;
+      if ((rule.source == FilterSource.legacy) != legacyOnly) continue;
       if (!_ruleHits(rule, subject, target)) continue;
       return FilterDecision.hidden(
         action: rule.action ?? _config.actionFor(target),
         rule: rule,
         source: rule.source,
-        reason: rule.summary,
+        reason: rule.source == FilterSource.legacy
+            ? '旧关键词：${rule.summary}'
+            : rule.summary,
       );
     }
     return null;

@@ -379,20 +379,29 @@ void main() {
       expect(decision.action, FilterAction.collapse);
     });
 
-    test('通用规则高于旧关键词', () {
-      final decision = engine([blacklist]).decide(
+    test('通用规则高于迁移来的旧关键词', () {
+      final legacy = rule(
+        FilterTarget.reply,
+        cond(FilterField.nickname, FilterOp.contains, ['Test']),
+        id: 2,
+        source: FilterSource.legacy,
+      );
+      final decision = engine([blacklist, legacy]).decide(
         target: FilterTarget.reply,
         subject: reply,
-        legacyHit: true,
       );
       expect(decision.source, FilterSource.manual);
     });
 
-    test('只有旧关键词命中时说明写得很清楚', () {
-      final decision = engine([]).decide(
+    test('只有旧关键词规则命中时说明写得很清楚', () {
+      final legacy = rule(
+        FilterTarget.reply,
+        cond(FilterField.nickname, FilterOp.contains, ['Test']),
+        source: FilterSource.legacy,
+      );
+      final decision = engine([legacy]).decide(
         target: FilterTarget.reply,
         subject: reply,
-        legacyHit: true,
       );
       expect(decision.isHidden, isTrue);
       expect(decision.source, FilterSource.legacy);
@@ -585,6 +594,7 @@ void main() {
         officialBlacklist: const [FilterExempt(id: 3, uid: 99, name: '黑名单')],
         officialAccountMid: 123,
         display: const {FilterTarget.video: FilterAction.remove},
+        legacySnapshot: const {'banWordForReply': '剧透'},
       );
       final decoded = FilterConfig.fromJson(jsonDecode(jsonEncode(config)) as Map);
       expect(decoded.version, FilterConfig.currentVersion);
@@ -599,6 +609,7 @@ void main() {
       expect(decoded.exempts.single.name, '好友');
       expect(decoded.officialBlacklist.single.uid, 99);
       expect(decoded.officialAccountMid, 123);
+      expect(decoded.legacySnapshot['banWordForReply'], '剧透');
       expect(decoded.actionFor(FilterTarget.video), FilterAction.remove);
       expect(decoded.actionFor(FilterTarget.reply), FilterAction.collapse);
     });

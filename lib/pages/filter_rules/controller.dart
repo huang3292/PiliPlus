@@ -76,11 +76,15 @@ class FilterRulesController extends GetxController {
   /// 导入 JSON 文件：同一条规则不重复添加，换账号登录时可以直接合并。
   Future<void> importConfig(BuildContext context, Map json) async {
     final incoming = FilterConfig.fromJson(json);
-    if (incoming.rules.isEmpty && incoming.exempts.isEmpty) {
+    if (incoming.rules.isEmpty &&
+        incoming.exempts.isEmpty &&
+        incoming.officialBlacklist.isEmpty) {
       throw Exception('文件里没有可用的规则');
     }
     final conflicts = FilterStore.config.exempts.where(
-      (entry) => incoming.rules.any((rule) => rule.targetsUid(entry.uid)),
+      (entry) =>
+          incoming.rules.any((rule) => rule.targetsUid(entry.uid)) ||
+          incoming.officialBlacklist.any((item) => item.uid == entry.uid),
     );
     if (!await confirmExemptConflicts(context, conflicts, action: '导入这些隐藏规则')) {
       return;
@@ -113,6 +117,15 @@ class FilterRulesController extends GetxController {
         );
       }
     }
+    final mergedOfficial = [...FilterStore.config.officialBlacklist];
+    final knownOfficial = mergedOfficial.map((entry) => entry.uid).toSet();
+    for (final entry in incoming.officialBlacklist) {
+      if (knownOfficial.add(entry.uid)) {
+        mergedOfficial.add(
+          FilterExempt(id: id++, uid: entry.uid, name: entry.name),
+        );
+      }
+    }
     final display = {...FilterStore.config.display};
     incoming.display.forEach((target, action) => display[target] ??= action);
 
@@ -122,7 +135,11 @@ class FilterRulesController extends GetxController {
       FilterConfig(
         rules: merged,
         exempts: mergedExempts,
+        officialBlacklist: mergedOfficial,
+        officialAccountMid:
+            FilterStore.config.officialAccountMid ?? incoming.officialAccountMid,
         display: display,
+        legacySnapshot: FilterStore.config.legacySnapshot,
         warnings: [
           ...FilterStore.config.warnings,
           ...incoming.warnings,

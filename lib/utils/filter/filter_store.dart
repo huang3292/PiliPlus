@@ -68,48 +68,68 @@ abstract final class FilterStore {
   /// 读旧数据 → 当前版本。任何一份原始字符串在改写前都先备份一份。
   static Future<FilterConfig> _migrate() async {
     final raw = GStorage.setting.get(SettingBoxKey.filterRules, defaultValue: '');
-    if (raw is! String) {
-      await GStorage.setting.put(SettingBoxKey.filterRulesBackup, raw);
-      final config = FilterConfig(
-        warnings: const ['保存下来的规则格式损坏，已备份后按空规则处理'],
-      );
-      await GStorage.setting.put(SettingBoxKey.filterRules, jsonEncode(config));
-      return config;
-    }
-    if (raw.trim().isEmpty) return FilterConfig.empty;
-
     var config = FilterConfig.empty;
     var changed = false;
-    try {
-      final decoded = _tryJson(raw);
-      if (decoded is! Map) {
-        await GStorage.setting.put(SettingBoxKey.filterRulesBackup, raw);
-        config = FilterConfig(
-          warnings: const ['保存下来的规则读不出来，已备份成原始内容后按空规则处理'],
-        );
-        changed = true;
-      } else {
-        final version = decoded['version'] is int
-            ? decoded['version'] as int
-            : 1;
-        if (version < FilterConfig.currentVersion) {
-          await GStorage.setting.put(SettingBoxKey.filterRulesBackup, raw);
-          config = FilterMigration.v1(decoded) ??
-              FilterConfig(
-                warnings: const ['旧规则迁移失败，原始内容已备份，按空规则处理'],
-              );
-          changed = true;
-        } else {
-          config = FilterConfig.fromJson(decoded);
-        }
-      }
-    } on Object {
+    if (raw is! String) {
       await GStorage.setting.put(SettingBoxKey.filterRulesBackup, raw);
       config = FilterConfig(
-        warnings: const ['保存下来的规则解析失败，已备份成原始内容后按空规则处理'],
+        warnings: const ['保存下来的规则格式损坏，已备份后按空规则处理'],
       );
       changed = true;
+    } else if (raw.trim().isNotEmpty) {
+      try {
+        final decoded = _tryJson(raw);
+        if (decoded is! Map) {
+          await GStorage.setting.put(SettingBoxKey.filterRulesBackup, raw);
+          config = FilterConfig(
+            warnings: const ['保存下来的规则读不出来，已备份成原始内容后按空规则处理'],
+          );
+          changed = true;
+        } else {
+          final version = decoded['version'] is int
+              ? decoded['version'] as int
+              : 1;
+          if (version < FilterConfig.currentVersion) {
+            await GStorage.setting.put(SettingBoxKey.filterRulesBackup, raw);
+            config = FilterMigration.v1(decoded) ??
+                FilterConfig(
+                  warnings: const ['旧规则迁移失败，原始内容已备份，按空规则处理'],
+                );
+            changed = true;
+          } else {
+            config = FilterConfig.fromJson(decoded);
+          }
+        }
+      } on Object {
+        await GStorage.setting.put(SettingBoxKey.filterRulesBackup, raw);
+        config = FilterConfig(
+          warnings: const ['保存下来的规则解析失败，已备份成原始内容后按空规则处理'],
+        );
+        changed = true;
+      }
     }
+    final legacyValues = <String, String>{
+      for (final key in FilterMigration.legacyKeys)
+        key: switch (GStorage.setting.get(key, defaultValue: '')) {
+          final String value => value,
+          _ => '',
+        },
+    };
+    final legacy = FilterMigration.mergeLegacy(config, legacyValues);
+    if (legacy.changed && legacyValues.values.any((value) => value.isNotEmpty)) {
+      final backup = GStorage.setting.get(
+        SettingBoxKey.filterRulesLegacyBackup,
+        defaultValue: '',
+      );
+      if (backup is! String || backup.isEmpty) {
+        await GStorage.setting.put(
+          SettingBoxKey.filterRulesLegacyBackup,
+          jsonEncode(legacyValues),
+        );
+      }
+    }
+    config = legacy.config;
+    changed = changed || legacy.changed;
     if (changed) {
       await GStorage.setting.put(SettingBoxKey.filterRules, jsonEncode(config));
     }

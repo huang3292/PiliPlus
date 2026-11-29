@@ -41,12 +41,6 @@ class DynamicsDataModel {
     return title ?? '';
   }
 
-  static RegExp banWordForDyn = RegExp(
-    Pref.banWordForDyn,
-    caseSensitive: false,
-  );
-  static bool enableFilter = banWordForDyn.pattern.isNotEmpty;
-
   static bool antiGoodsDyn = Pref.antiGoodsDyn;
 
   /// 动态列表取得到的依据只有作者与正文（含转发的原文），其余字段留空，
@@ -55,9 +49,6 @@ class DynamicsDataModel {
     final author = item.modules.moduleAuthor;
     final orig = item.orig;
     final vip = author?.vip;
-    final legacyHit = enableFilter &&
-        (banWordForDyn.hasMatch(_getMatchText(item)) ||
-            (orig != null && banWordForDyn.hasMatch(_getMatchText(orig))));
     return FilterJudge.decide(
       target: FilterTarget.dyn,
       subject: FilterSubject(
@@ -70,7 +61,6 @@ class DynamicsDataModel {
         vipType: vip?.type,
         vipStatus: vip == null ? null : vip.status,
       ),
-      legacyHit: legacyHit,
     );
   }
 

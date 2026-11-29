@@ -47,7 +47,7 @@ enum FilterSource {
   manual('手动规则'),
   local('条目里隐藏'),
   official('B 站黑名单'),
-  legacy('旧关键词过滤');
+  legacy('旧关键词迁移');
 
   const FilterSource(this.label);
   final String label;
@@ -569,6 +569,9 @@ class FilterConfig {
   /// 解析时被丢弃的内容，界面上要提示，不能静默。
   final List<String> warnings;
 
+  /// 四个旧关键词 key 上次迁移时的原文，用来发现降级后又被修改的旧串。
+  final Map<String, String> legacySnapshot;
+
   const FilterConfig({
     this.version = currentVersion,
     this.rules = const [],
@@ -577,6 +580,7 @@ class FilterConfig {
     this.officialAccountMid,
     this.display = const {},
     this.warnings = const [],
+    this.legacySnapshot = const {},
   });
 
   static const empty = FilterConfig();
@@ -597,6 +601,7 @@ class FilterConfig {
     int? officialAccountMid,
     Map<FilterTarget, FilterAction>? display,
     List<String>? warnings,
+    Map<String, String>? legacySnapshot,
   }) => FilterConfig(
     rules: rules ?? this.rules,
     exempts: exempts ?? this.exempts,
@@ -604,6 +609,7 @@ class FilterConfig {
     officialAccountMid: officialAccountMid ?? this.officialAccountMid,
     display: display ?? this.display,
     warnings: warnings ?? this.warnings,
+    legacySnapshot: legacySnapshot ?? this.legacySnapshot,
   );
 
   Map<String, dynamic> toJson() => {
@@ -617,6 +623,7 @@ class FilterConfig {
       'displaySettings': {
         for (final entry in display.entries) entry.key.name: entry.value.name,
       },
+    if (legacySnapshot.isNotEmpty) 'legacySnapshot': legacySnapshot,
   };
 
   static FilterConfig fromJson(Map<dynamic, dynamic> json) {
@@ -684,6 +691,14 @@ class FilterConfig {
       });
     }
 
+    final rawSnapshot = json['legacySnapshot'];
+    final legacySnapshot = <String, String>{
+      if (rawSnapshot is Map)
+        for (final entry in rawSnapshot.entries)
+          if (entry.key is String && entry.value is String)
+            entry.key as String: entry.value as String,
+    };
+
     return FilterConfig(
       version: json['version'] is int ? json['version'] as int : currentVersion,
       rules: rules,
@@ -694,6 +709,7 @@ class FilterConfig {
           : null,
       display: display,
       warnings: warnings,
+      legacySnapshot: legacySnapshot,
     );
   }
 
