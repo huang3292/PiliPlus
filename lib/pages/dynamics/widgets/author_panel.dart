@@ -12,7 +12,7 @@ import 'package:PiliPlus/http/reply.dart';
 import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
-import 'package:PiliPlus/pages/dynamics/controller.dart';
+import 'package:PiliPlus/pages/filter_rules/block_uid_dialog.dart';
 import 'package:PiliPlus/pages/save_panel/view.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/bili_utils.dart';
@@ -21,11 +21,11 @@ import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/request_utils.dart';
 import 'package:PiliPlus/utils/share_utils.dart';
-import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -373,21 +373,19 @@ class AuthorPanel extends StatelessWidget {
                 ),
               ListTile(
                 title: Text(
-                  '临时屏蔽：${moduleAuthor.name}',
+                  '隐藏（本地）：${moduleAuthor.name}',
                   style: theme.textTheme.titleSmall,
                 ),
-                leading: const Icon(Icons.visibility_off_outlined, size: 19),
+                leading: const Icon(Icons.block_outlined, size: 19),
                 onTap: () {
                   Get.back();
-                  onBlock?.call();
-                  try {
-                    Get.find<DynamicsController>().tempBannedList.add(
-                      moduleAuthor.mid!,
-                    );
-                    SmartDialog.showToast(
-                      '已临时屏蔽${moduleAuthor.name}(${moduleAuthor.mid!})，重启恢复',
-                    );
-                  } catch (_) {}
+                  showBlockUserDialog(
+                    context,
+                    uid: moduleAuthor.mid!,
+                    nickname: moduleAuthor.name,
+                    presets: const {FilterTarget.dyn},
+                    itemId: int.tryParse(item.idStr),
+                  );
                 },
                 minLeadingWidth: 0,
               ),
@@ -588,28 +586,7 @@ class AuthorPanel extends StatelessWidget {
                     ),
                   ),
               ],
-              if (!Accounts.main.isLogin)
-                ListTile(
-                  title: Text(
-                    '屏蔽',
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: theme.colorScheme.error,
-                    ),
-                  ),
-                  leading: Icon(
-                    Icons.error_outline_outlined,
-                    size: 19,
-                    color: theme.colorScheme.error,
-                  ),
-                  onTap: () {
-                    Get.back();
-                    Pref.setBlackMid(moduleAuthor.mid!);
-                    SmartDialog.showToast('屏蔽成功');
-                  },
-                  minLeadingWidth: 0,
-                )
-              else
+              if (Accounts.main.isLogin)
                 ListTile(
                   title: Text(
                     '举报',

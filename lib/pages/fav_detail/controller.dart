@@ -15,6 +15,7 @@ import 'package:PiliPlus/pages/common/page_order/page_order_mixin.dart';
 import 'package:PiliPlus/pages/fav_sort/view.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
+import 'package:PiliPlus/utils/filter/fav_filter.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -32,6 +33,8 @@ mixin BaseFavController
 
   ValueChanged<int>? updateCount;
 
+  void onMediaRemoved(int count) {}
+
   void onViewFav(FavDetailItemModel item, int? index);
 
   Future<void> onCancelFav(int index, int id, int type) async {
@@ -44,6 +47,7 @@ mixin BaseFavController
         ..value.data!.removeAt(index)
         ..refresh();
       updateCount?.call(1);
+      onMediaRemoved(1);
       SmartDialog.showToast('取消收藏');
     } else {
       res.toast();
@@ -66,6 +70,7 @@ mixin BaseFavController
         );
         if (res.isSuccess) {
           updateCount?.call(removeList.length);
+          onMediaRemoved(removeList.length);
           afterDelete(removeList);
           SmartDialog.showToast('取消收藏');
         } else {
@@ -82,6 +87,14 @@ class FavDetailController
   @override
   late int mediaId;
   late String heroTag;
+  int rawCount = 0;
+
+  @override
+  void onMediaRemoved(int count) {
+    rawCount -= count;
+    if (rawCount < 0) rawCount = 0;
+  }
+
   final Rx<FavFolderInfo> folderInfo = FavFolderInfo().obs;
   final RxBool _isOwner = false.obs;
   final Rx<FavOrderType> order = FavOrderType.mtime.obs;
@@ -122,6 +135,9 @@ class FavDetailController
   bool get hasFooter => true;
 
   @override
+  bool get continueWhenEmpty => true;
+
+  @override
   List<FavDetailItemModel>? getDataList(FavDetailData response) {
     if (pageDesc) {
       if (page == 1) {
@@ -130,12 +146,17 @@ class FavDetailController
     } else if (response.hasMore == false) {
       isEnd = true;
     }
-    return response.medias;
+    final medias = response.medias;
+    if (medias == null || medias.isEmpty) isEnd = true;
+    rawCount += medias?.length ?? 0;
+    return medias
+        ?.where((item) => !FavFilter.decide(item).shouldRemove)
+        .toList(growable: false);
   }
 
   @override
   void checkIsEnd(int length) {
-    if (length >= folderInfo.value.mediaCount) {
+    if (rawCount >= folderInfo.value.mediaCount) {
       isEnd = true;
     }
   }
@@ -143,6 +164,7 @@ class FavDetailController
   @override
   bool customHandleResponse(bool isRefresh, Success<FavDetailData> response) {
     if (isRefresh) {
+      rawCount = 0;
       FavDetailData data = response.response;
       folderInfo.value = data.info!;
       _isOwner.value = data.info?.mid == account.mid;

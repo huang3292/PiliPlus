@@ -7,6 +7,7 @@ import 'package:PiliPlus/models_new/blacklist/list.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
+import 'package:PiliPlus/utils/filter/filter_store.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -52,6 +53,7 @@ class BlackListController
           ..value.data!.removeAt(index)
           ..refresh();
         _total -= 1;
+        await FilterStore.removeOfficialBlacklist(mid);
         SmartDialog.showToast('移除成功');
         return true;
       }
@@ -60,15 +62,20 @@ class BlackListController
   }
 
   @override
-  Future<LoadingState<BlackListData>> customGetData() =>
-      BlackHttp.blackList(pn: page);
+  Future<LoadingState<BlackListData>> customGetData() async {
+    final res = await BlackHttp.blackList(pn: page);
+    if (res case Success(:final response)) {
+      await FilterStore.addOfficialBlacklists({
+        for (final item in response.list ?? const <BlackListItem>[])
+          if (item.mid != null) item.mid!: item.uname ?? '',
+      }, accountMid: Accounts.main.mid, replace: page == 1);
+    }
+    return res;
+  }
 
   @override
   void onClose() {
-    super.onClose();
-    if (loadingState.value case Success(:final response?)) {
-      blackMids.addAll(response.map((e) => e.mid!));
-    }
     Pref.blackMids = blackMids;
+    super.onClose();
   }
 }
