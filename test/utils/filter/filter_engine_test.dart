@@ -434,7 +434,7 @@ void main() {
             id: 1,
             targets: const {FilterTarget.reply, FilterTarget.dyn},
             conditions: [
-              cond(FilterField.replyContent, FilterOp.contains, ['剧透']),
+              cond(FilterField.nickname, FilterOp.contains, ['剧透']),
               cond(FilterField.uid, FilterOp.between, ['1', '9999']),
             ],
             action: FilterAction.remove,
