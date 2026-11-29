@@ -39,6 +39,15 @@ class VideoPopupMenu extends StatelessWidget {
     this.menuItemHeight = 45,
   });
 
+  int? get _itemId {
+    final item = videoItem;
+    if (item is BaseVideoItemModel) return item.aid;
+    if (item is SpaceArchiveItem) {
+      return int.tryParse(item.param ?? '');
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopupMenuButton(
@@ -272,7 +281,7 @@ class VideoPopupMenu extends StatelessWidget {
                     uid: videoItem.owner.mid!,
                     nickname: videoItem.owner.name!,
                     presets: const {FilterTarget.video},
-                    itemId: videoItem.aid,
+                    itemId: _itemId,
                   ),
                 ),
                 _VideoCustomAction(

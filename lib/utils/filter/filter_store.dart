@@ -231,6 +231,7 @@ abstract final class FilterStore {
             action: previous.action,
             source: previous.source,
           );
+    final changed = previous == null || !_sameRule(previous, post);
     if (created) {
       rules.add(post);
       await save(_config.copyWith(rules: rules));
@@ -246,7 +247,7 @@ abstract final class FilterStore {
       previous: previous,
       post: post,
       created: created,
-      changed: created || previous == null || !_sameRule(previous, post),
+      changed: changed,
       previousExempt: previousExempt,
       exemptsAfter: [..._config.exempts],
       revision: revision.value,
