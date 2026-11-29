@@ -35,7 +35,6 @@ import 'package:PiliPlus/utils/recommend_filter.dart';
 import 'package:PiliPlus/utils/request_utils.dart';
 import 'package:PiliPlus/utils/filter/filter_store.dart';
 import 'package:PiliPlus/utils/storage.dart';
-import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/subtitle_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:PiliPlus/utils/wbi_sign.dart';
@@ -735,7 +734,6 @@ abstract final class VideoHttp {
           accountMid: Accounts.main.mid,
         );
       } else if (act == 6) {
-        Pref.removeBlackMid(mid);
         await FilterStore.removeOfficialBlacklist(mid);
       }
       return const Success(null);

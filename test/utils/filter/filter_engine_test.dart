@@ -323,6 +323,27 @@ void main() {
       expect(cond(FilterField.itemId, FilterOp.equals, ['0']).problem(), isNotNull);
       expect(cond(FilterField.itemId, FilterOp.equals, ['99']).problem(), isNull);
     });
+
+    test('旧 UID 正则按 UID 文本匹配', () {
+      final one = rule(
+        FilterTarget.reply,
+        cond(FilterField.uidPattern, FilterOp.matches, ['^12']),
+      );
+      expect(
+        engine([one]).decide(
+          target: FilterTarget.reply,
+          subject: const FilterSubject(uid: 123),
+        ).isHidden,
+        isTrue,
+      );
+      expect(
+        engine([one]).decide(
+          target: FilterTarget.reply,
+          subject: const FilterSubject(uid: 0),
+        ).isHidden,
+        isFalse,
+      );
+    });
   });
 
   group('判定顺序', () {
@@ -377,6 +398,18 @@ void main() {
       ).decide(target: FilterTarget.reply, subject: reply);
       expect(decision.source, FilterSource.official);
       expect(decision.action, FilterAction.collapse);
+    });
+
+    test('切换账号后不应用旧账号的官方黑名单镜像', () {
+      final decision = engine(
+        [],
+        officialBlacklist: const [FilterExempt(id: 1, uid: 12345)],
+      ).decide(
+        target: FilterTarget.reply,
+        subject: reply,
+        useOfficialBlacklist: false,
+      );
+      expect(decision.isHidden, isFalse);
     });
 
     test('通用规则高于迁移来的旧关键词', () {
@@ -665,6 +698,29 @@ void main() {
       });
       expect(decoded.rules, isEmpty);
       expect(decoded.warnings.length, greaterThanOrEqualTo(3));
+    });
+
+    test('一条条件坏了就拒绝整条规则，不能悄悄削弱', () {
+      final decoded = FilterConfig.fromJson({
+        'version': 2,
+        'rules': [
+          {
+            'targets': ['reply'],
+            'conditions': [
+              {'field': 'uid', 'op': 'equals', 'values': ['42']},
+              {'field': 'replyContent', 'op': 'notContains', 'values': ['']},
+            ],
+          },
+          {
+            'targets': ['reply'],
+            'conditions': [
+              {'field': 'uid', 'op': 'equals', 'values': ['123', 456]},
+            ],
+          },
+        ],
+      });
+      expect(decoded.rules, isEmpty);
+      expect(decoded.warnings, isNotEmpty);
     });
   });
 

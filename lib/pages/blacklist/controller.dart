@@ -68,17 +68,14 @@ class BlackListController
       await FilterStore.addOfficialBlacklists({
         for (final item in response.list ?? const <BlackListItem>[])
           if (item.mid != null) item.mid!: item.uname ?? '',
-      }, accountMid: Accounts.main.mid);
+      }, accountMid: Accounts.main.mid, replace: page == 1);
     }
     return res;
   }
 
   @override
   void onClose() {
-    super.onClose();
-    if (loadingState.value case Success(:final response?)) {
-      blackMids.addAll(response.map((e) => e.mid!));
-    }
     Pref.blackMids = blackMids;
+    super.onClose();
   }
 }

@@ -137,6 +137,8 @@ abstract final class ReplyGrpc {
     Int64? rpid,
     required Mode mode,
     required String? offset,
+    int emptyPageSkips = 0,
+    Set<String>? seenOffsets,
     // Int64? cursorNext,
   }) async {
     final res = await GrpcReq.request(
@@ -155,7 +157,6 @@ abstract final class ReplyGrpc {
       MainListReply.fromBuffer,
     );
     if (res case Success(:final response)) {
-      final hadItems = response.replies.isNotEmpty || response.hasUpTop();
       // keyword filter
       if (response.hasUpTop()) {
         final topReply = response.upTop;
@@ -176,15 +177,21 @@ abstract final class ReplyGrpc {
         });
       }
 
-      if (!hadItems && response.replies.isEmpty && !response.hasUpTop()) {
-        final offset = response.paginationReply.nextOffset;
-        if (offset.isNotEmpty && !response.cursor.isEnd) {
+      if (response.replies.isEmpty && !response.hasUpTop()) {
+        final nextOffset = response.paginationReply.nextOffset;
+        final seen = seenOffsets ?? <String>{};
+        if (nextOffset.isNotEmpty &&
+            !response.cursor.isEnd &&
+            emptyPageSkips < 20 &&
+            seen.add(nextOffset)) {
           return mainList(
             type: type,
             oid: oid,
             rpid: rpid,
             mode: mode,
-            offset: offset,
+            offset: nextOffset,
+            emptyPageSkips: emptyPageSkips + 1,
+            seenOffsets: seen,
           );
         }
       }

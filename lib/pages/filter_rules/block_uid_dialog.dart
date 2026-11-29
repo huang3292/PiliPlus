@@ -84,7 +84,8 @@ class _BlockUserDialogState extends State<_BlockUserDialog> {
     HideDefaultMode.item => {...widget.presets},
   };
 
-  bool get _canConfirm => _isItem ? _canUseItem : _targets.isNotEmpty;
+  bool get _canConfirm =>
+      widget.uid > 0 && (_isItem ? _canUseItem : _targets.isNotEmpty);
 
   @override
   void initState() {
@@ -93,6 +94,10 @@ class _BlockUserDialogState extends State<_BlockUserDialog> {
   }
 
   Future<void> _confirm() async {
+    if (widget.uid <= 0) {
+      SmartDialog.showToast('该条目没有有效作者 UID，无法按用户隐藏');
+      return;
+    }
     final mode = _mode;
     final targets = {..._targets};
     final alsoBlacklist = _alsoOfficialBlacklist;

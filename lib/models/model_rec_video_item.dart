@@ -20,6 +20,7 @@ class RcmdVideoItemModel extends BaseRcmdVideoItemModel {
     uri = json["uri"];
     cover = json["pic"];
     title = json["title"];
+    filterZone = json['tname'] as String?;
     duration = json["duration"];
     pubdate = json["pubdate"];
     owner = Owner.fromJson(json["owner"]);

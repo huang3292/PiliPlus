@@ -66,8 +66,11 @@ class FilterSubject {
     FilterField.videoTitle => _text(videoTitle),
     FilterField.videoZone => _text(videoZone),
     FilterField.nickname => _text(nickname),
-    FilterField.uid => uid,
-    FilterField.uidSet => uid,
+    FilterField.uid => uid != null && uid! > 0 ? uid : null,
+    FilterField.uidPattern => _text(
+      uid != null && uid! > 0 ? uid.toString() : null,
+    ),
+    FilterField.uidSet => uid != null && uid! > 0 ? uid : null,
     FilterField.uidLength => uidLength,
     FilterField.itemId => null,
     FilterField.level => level,
@@ -155,6 +158,7 @@ class FilterEngine {
     required FilterTarget target,
     required FilterSubject subject,
     bool blacklisted = false,
+    bool useOfficialBlacklist = true,
   }) {
     for (final exempt in _config.exempts) {
       if (exempt.uid == subject.uid && subject.uid != null) {
@@ -165,8 +169,10 @@ class FilterEngine {
     final explicit = _firstHit(target, subject, explicitOnly: true);
     if (explicit != null) return explicit;
 
-    final official = blacklisted ||
-        (subject.uid != null &&
+    final official =
+        blacklisted ||
+        (useOfficialBlacklist &&
+            subject.uid != null &&
             _config.officialBlacklist.any((entry) => entry.uid == subject.uid));
     if (official) {
       return FilterDecision.hidden(
