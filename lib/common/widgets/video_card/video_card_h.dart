@@ -1,5 +1,6 @@
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
+import 'package:PiliPlus/common/widgets/hidden_overlay.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/video_progress_indicator.dart';
@@ -10,8 +11,11 @@ import 'package:PiliPlus/models/horizontal_video_model.dart';
 import 'package:PiliPlus/models_new/video/video_detail/dimension.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
+import 'package:PiliPlus/utils/filter/filter_store.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
+import 'package:PiliPlus/utils/recommend_filter.dart';
 import 'package:material_ui/material_ui.dart';
 
 // 视频卡片 - 水平布局
@@ -36,6 +40,32 @@ class VideoCardH extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: FilterStore.revision,
+      builder: (context, _, __) {
+        final decision = RecommendFilter.decisionFor(
+          videoItem,
+          zone: videoItem.filterZone,
+        );
+        if (!decision.isHidden) return card(context);
+        return decision.action == FilterAction.collapse
+            ? HiddenCollapse(
+                key: ValueKey(videoItem.aid ?? videoItem.bvid),
+                label: '已隐藏视频',
+                decision: decision,
+                child: card(context),
+              )
+            : HiddenOverlay(
+                key: ValueKey(videoItem.aid ?? videoItem.bvid),
+                label: '已隐藏视频',
+                decision: decision,
+                child: card(context),
+              );
+      },
+    );
+  }
+
+  Widget card(BuildContext context) {
     final theme = Theme.of(context);
     return Material(
       type: .transparency,

@@ -50,7 +50,6 @@ class DynamicsTabController
         offset: offset,
         type: dynamicsType,
         hostMid: dynamicsController.hostMid,
-        tempBannedList: dynamicsController.tempBannedList,
       );
 
   Future<void> onRemove(int index, dynamic dynamicId) async {

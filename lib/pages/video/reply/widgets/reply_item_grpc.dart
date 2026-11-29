@@ -9,6 +9,7 @@ import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/dialog/report.dart';
 import 'package:PiliPlus/common/widgets/emote_tooltip.dart';
 import 'package:PiliPlus/common/widgets/gesture/tap_gesture_recognizer.dart';
+import 'package:PiliPlus/common/widgets/hidden_overlay.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/image_grid/image_grid_view.dart';
 import 'package:PiliPlus/common/widgets/pendant_avatar.dart';
@@ -23,6 +24,7 @@ import 'package:PiliPlus/http/reply.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/pages/article/view.dart';
 import 'package:PiliPlus/pages/dynamics/widgets/vote.dart';
+import 'package:PiliPlus/pages/filter_rules/block_uid_dialog.dart';
 import 'package:PiliPlus/pages/member/widget/medal_widget.dart';
 import 'package:PiliPlus/pages/save_panel/view.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
@@ -42,12 +44,16 @@ import 'package:PiliPlus/utils/extension/selectable_region_ext.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/feed_back.dart';
+import 'package:PiliPlus/utils/filter/filter_engine.dart';
+import 'package:PiliPlus/utils/filter/filter_judge.dart';
+import 'package:PiliPlus/utils/filter/filter_marks.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
+import 'package:PiliPlus/utils/filter/filter_store.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
-import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:PiliPlus/utils/url_utils.dart';
@@ -464,11 +470,50 @@ class ReplyItemGrpc extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = ColorScheme.of(context);
+    return ValueListenableBuilder<int>(
+      valueListenable: FilterStore.revision,
+      builder: (context, _, __) => _buildReply(context),
+    );
+  }
 
-    return reason != null
-        ? _buildPlaceholder(context, colorScheme)
-        : _buildCommon(context, colorScheme);
+  Widget _buildReply(BuildContext context) {
+    FilterJudge.ensureAccount();
+    final colorScheme = ColorScheme.of(context);
+    if (reason != null) {
+      return _buildPlaceholder(context, colorScheme);
+    }
+    final hiddenBy = FilterMarks.of(
+      FilterTarget.reply,
+      replyItem.id.toString(),
+    );
+    if (hiddenBy == null) {
+      final decision = ReplyGrpc.decisionFor(replyItem);
+      if (!decision.isHidden) return _buildCommon(context, colorScheme);
+      return _hiddenReply(context, colorScheme, decision);
+    }
+    return _hiddenReply(context, colorScheme, hiddenBy);
+  }
+
+  Widget _hiddenReply(
+    BuildContext context,
+    ColorScheme colorScheme,
+    FilterDecision decision,
+  ) {
+    if (decision.action == FilterAction.placeholder) {
+      return HiddenOverlay(
+        key: ValueKey(replyItem.id),
+        label: '已隐藏的评论',
+        decision: decision,
+        child: _buildCommon(context, colorScheme),
+      );
+    }
+    return _HiddenReply(
+      key: ValueKey(replyItem.id),
+      decision: decision,
+      depth: depth,
+      needDivider: needDivider,
+      content: () => _buildCommon(context, colorScheme),
+    );
   }
 
   Widget _buildPlaceholder(BuildContext context, ColorScheme colorScheme) {
@@ -499,6 +544,12 @@ class ReplyItemGrpc extends StatelessWidget {
               textStyle: _getActionStyle(colorScheme),
               onPressed: toggleCollapse,
             ),
+            if (replyLevel == 0)
+              _replyTextButton(
+                label: '更多',
+                textStyle: _getActionStyle(colorScheme),
+                onPressed: () => _showMore(context),
+              ),
           ],
         ),
       ),
@@ -881,6 +932,12 @@ class ReplyItemGrpc extends StatelessWidget {
     required int length,
   }) {
     final (padding, borderRadius) = _subReplyDecoration(index, length);
+    final hidden =
+        FilterMarks.of(
+          FilterTarget.reply,
+          childReply.id.toString(),
+        ) ??
+        ReplyGrpc.decisionFor(childReply);
 
     void showMore() => showModalBottomSheet(
       context: context,
@@ -897,7 +954,7 @@ class ReplyItemGrpc extends StatelessWidget {
       ),
     );
 
-    return InkWell(
+    final content = InkWell(
       borderRadius: borderRadius,
       onTap: () => replyReply?.call(replyItem, childReply.id.toInt()),
       onLongPress: showMore,
@@ -953,6 +1010,14 @@ class ReplyItemGrpc extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (!hidden.isHidden) return content;
+    return _HiddenReply(
+      key: ValueKey(childReply.id),
+      decision: hidden,
+      depth: depth + 1,
+      needDivider: false,
+      content: () => content,
     );
   }
 
@@ -1390,23 +1455,7 @@ class ReplyItemGrpc extends StatelessWidget {
             leading: Icon(Icons.delete_outlined, color: errorColor, size: 19),
             title: Text('删除', style: style.copyWith(color: errorColor)),
           ),
-        if (ownerMid.isZero)
-          ListTile(
-            onTap: () {
-              Get.back();
-              Pref.setBlackMid(item.mid.toInt());
-              onDelete?.call();
-              SmartDialog.showToast('屏蔽成功');
-              return;
-            },
-            minLeadingWidth: 0,
-            leading: Icon(Icons.error_outline, color: errorColor, size: 19),
-            title: Text(
-              '屏蔽',
-              style: TextStyle(fontSize: 14, color: errorColor),
-            ),
-          )
-        else
+        if (!ownerMid.isZero)
           ListTile(
             onTap: () {
               Get.back();
@@ -1442,6 +1491,24 @@ class ReplyItemGrpc extends StatelessWidget {
             leading: Icon(Icons.error_outline, color: errorColor, size: 19),
             title: Text('举报', style: style.copyWith(color: errorColor)),
           ),
+        ListTile(
+          onTap: () {
+            Get.back();
+            showBlockUserDialog(
+              context,
+              uid: item.mid.toInt(),
+              nickname: item.member.name,
+              presets: {FilterTarget.reply},
+              itemId: item.id.toInt(),
+            );
+          },
+          minLeadingWidth: 0,
+          leading: Icon(Icons.block_outlined, color: errorColor, size: 19),
+          title: Text(
+            '隐藏此人',
+            style: TextStyle(fontSize: 14, color: errorColor),
+          ),
+        ),
         if (replyLevel == 1 && !isSubReply && ownerMid == upMid)
           ListTile(
             onTap: () {
@@ -1503,6 +1570,67 @@ class ReplyItemGrpc extends StatelessWidget {
             title: Text('检查评论', style: style),
           ),
       ],
+    );
+  }
+}
+
+/// 被本地隐藏规则命中的评论：折叠成一行，点开只看这一条，不影响规则本身。
+/// 主楼被折叠时楼中楼跟着看不到（本来就在主楼卡片里），想单独看楼中楼可以
+/// 进这条评论的详情页。
+class _HiddenReply extends StatefulWidget {
+  final FilterDecision decision;
+  final int depth;
+  final bool needDivider;
+  final Widget Function() content;
+
+  const _HiddenReply({
+    super.key,
+    required this.decision,
+    required this.depth,
+    required this.needDivider,
+    required this.content,
+  });
+
+  @override
+  State<_HiddenReply> createState() => _HiddenReplyState();
+}
+
+class _HiddenReplyState extends State<_HiddenReply> {
+  bool _revealed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_revealed) return widget.content();
+    final colorScheme = ColorScheme.of(context);
+    final decision = widget.decision;
+    final source = decision.rule?.source ?? decision.source;
+    return _replyItemLayout(
+      context: context,
+      depth: widget.depth,
+      needDivider: widget.needDivider,
+      onTap: () => setState(() => _revealed = true),
+      content: Row(
+        children: [
+          Icon(
+            Icons.visibility_off_outlined,
+            size: 17,
+            color: colorScheme.outline,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '已隐藏的评论（${source?.label ?? '命中隐藏规则'}）',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 14, color: colorScheme.outline),
+            ),
+          ),
+          Text(
+            '展开',
+            style: TextStyle(fontSize: 13, color: colorScheme.primary),
+          ),
+        ],
+      ),
     );
   }
 }

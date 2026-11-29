@@ -674,6 +674,12 @@ abstract final class Pref {
     defaultValue: true,
   );
 
+  static String get hideDefaultMode =>
+      _setting.get(SettingBoxKey.hideDefaultMode, defaultValue: 'ask');
+
+  static set hideDefaultMode(String value) =>
+      _setting.put(SettingBoxKey.hideDefaultMode, value);
+
   static bool get enableBackgroundPlay =>
       _setting.get(SettingBoxKey.enableBackgroundPlay, defaultValue: true);
 
