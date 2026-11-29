@@ -38,18 +38,25 @@ abstract final class RecommendFilter {
     if (checkQuality && !followedExempt && _tooWeak(item, checkDuration: checkDuration)) {
       return null;
     }
-    final decision = FilterJudge.decide(
-      target: FilterTarget.video,
-      subject: FilterSubject(
-        uid: item.owner.mid,
-        nickname: item.owner.name,
-        videoTitle: item.title,
-        videoZone: zone,
-      ),
-      legacyHit: _legacyHit(item.title, zone),
-    );
+    final decision = decisionFor(item, zone: zone);
     return decision.shouldRemove ? null : decision;
   }
+
+  /// 只判隐藏，不碰质量阈值；卡片在规则变化后用它重算，避免撤销后仍显示占位。
+  static FilterDecision decisionFor(
+    BaseVideoItemModel item, {
+    String? zone,
+  }) => FilterJudge.decide(
+    target: FilterTarget.video,
+    subject: FilterSubject(
+      uid: item.owner.mid,
+      nickname: item.owner.name,
+      videoId: item.aid,
+      videoTitle: item.title,
+      videoZone: zone,
+    ),
+    legacyHit: _legacyHit(item.title, zone),
+  );
 
   static bool _tooWeak(
     BaseVideoItemModel item, {

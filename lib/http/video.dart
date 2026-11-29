@@ -95,7 +95,6 @@ abstract final class VideoHttp {
         final videoItem = RcmdVideoItemModel.fromJson(i);
         final decision = RecommendFilter.filter(videoItem);
         if (decision == null) continue;
-        videoItem.hiddenBy = decision.isHidden ? decision : null;
         list.add(videoItem);
       }
       return Success(list);
@@ -175,12 +174,12 @@ abstract final class VideoHttp {
         if (_isAdOrUnplayable(i)) continue;
         final videoItem = RcmdVideoItemAppModel.fromJson(i);
         final zone = i['args']?['tname'];
+        videoItem.filterZone = zone is String ? zone : null;
         final decision = RecommendFilter.filter(
           videoItem,
           zone: zone is String ? zone : null,
         );
         if (decision == null) continue;
-        videoItem.hiddenBy = decision.isHidden ? decision : null;
         list.add(videoItem);
       }
       return Success(list);
@@ -189,17 +188,17 @@ abstract final class VideoHttp {
     }
   }
 
-  /// 热门/排行的条目：命中质量阈值的不进列表，命中隐藏规则的保留下来打标记。
-  /// 时长阈值老代码就没用在热门/排行上，继续保持不用。
+  /// 热门/排行的条目：命中质量阈值的不进列表，命中隐藏规则的保留下来，
+  /// 卡片按当前规则渲染。时长阈值老代码就没用在热门/排行上，继续保持不用。
   static HotVideoItemModel? _hotWithMark(dynamic i) {
     final item = HotVideoItemModel.fromJson(i);
+    item.filterZone = item.tname;
     final decision = RecommendFilter.filter(
       item,
       zone: item.tname,
       checkDuration: false,
     );
     if (decision == null) return null;
-    item.hiddenBy = decision.isHidden ? decision : null;
     return item;
   }
 
@@ -402,13 +401,13 @@ abstract final class VideoHttp {
       final items = (res.data['data'] as List?)
           ?.map((i) {
             final item = HotVideoItemModel.fromJson(i);
+            item.filterZone = item.tname;
             final decision = RecommendFilter.filter(
               item,
               zone: item.tname,
               checkQuality: RecommendFilter.applyFilterToRelatedVideos,
             );
             if (decision == null) return null;
-            item.hiddenBy = decision.isHidden ? decision : null;
             return item;
           })
           .whereType<HotVideoItemModel>()

@@ -40,6 +40,7 @@ void main() {
       );
       expect(config.rules.map((rule) => rule.id).toList(), [1, 2, 3]);
       expect(config.rules.map((rule) => rule.targets.length).toList(), [1, 1, 1]);
+      expect(config.rules[2].conditions.single.matchOrig, isTrue);
       expect(config.warnings, isEmpty);
     });
 

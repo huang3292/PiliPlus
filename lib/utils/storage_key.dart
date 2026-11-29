@@ -139,6 +139,7 @@ abstract final class SettingBoxKey {
       filterRules = 'filterRules',
       filterRulesMigrated = 'filterRulesMigrated',
       filterRulesBackup = 'filterRulesBackup',
+      hideDefaultMode = 'hideDefaultMode',
       enableLog = 'enableLog',
       memberTab = 'memberTab',
       dynamicDetailRatio = 'dynamicDetailRatio',

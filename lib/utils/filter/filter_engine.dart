@@ -67,7 +67,9 @@ class FilterSubject {
     FilterField.videoZone => _text(videoZone),
     FilterField.nickname => _text(nickname),
     FilterField.uid => uid,
+    FilterField.uidSet => uid,
     FilterField.uidLength => uidLength,
+    FilterField.itemId => null,
     FilterField.level => level,
     FilterField.official => _normalizedOfficial,
     FilterField.vipType => vipType,
@@ -198,7 +200,7 @@ class FilterEngine {
     for (final rule in _config.rules) {
       if (!rule.enabled || !rule.targets.contains(target)) continue;
       if (rule.source.isExplicit != explicitOnly) continue;
-      if (!_ruleHits(rule, subject)) continue;
+      if (!_ruleHits(rule, subject, target)) continue;
       return FilterDecision.hidden(
         action: rule.action ?? _config.actionFor(target),
         rule: rule,
@@ -210,17 +212,53 @@ class FilterEngine {
   }
 
   /// 一条规则里的条件是「且」关系。
-  bool _ruleHits(FilterRule rule, FilterSubject subject) {
+  bool _ruleHits(FilterRule rule, FilterSubject subject, FilterTarget target) {
     for (final condition in rule.conditions) {
-      if (!_conditionHits(condition, subject)) return false;
+      if (!_conditionHits(condition, subject, target)) return false;
     }
     return rule.conditions.isNotEmpty;
   }
 
-  bool _conditionHits(FilterCondition condition, FilterSubject subject) {
+  bool _conditionHits(
+    FilterCondition condition,
+    FilterSubject subject,
+    FilterTarget target,
+  ) {
     if (condition.field == FilterField.uidLength) {
       final uid = subject.uid;
       return uid != null && uid > 0 && _hitsUidLength(condition, uid);
+    }
+    if (condition.field == FilterField.itemId) {
+      final id = subject.itemIdFor(target);
+      return id != null && id > 0 && _hitsNumber(condition, id);
+    }
+    if (condition.field == FilterField.uidSet) {
+      final uid = subject.uid;
+      if (uid == null || uid <= 0) return false;
+      return switch (condition.op) {
+        FilterOp.inList => condition.values.any(
+          (value) => int.tryParse(value) == uid,
+        ),
+        FilterOp.notInList => !condition.values.any(
+          (value) => int.tryParse(value) == uid,
+        ),
+        _ => false,
+      };
+    }
+    if (condition.field == FilterField.dynText && condition.matchOrig) {
+      final text = subject.valueOf(condition.field) as String?;
+      final rawOrig = subject.dynOrigText;
+      final orig = rawOrig == null || rawOrig.isEmpty ? null : rawOrig;
+      if (text == null && orig == null) return false;
+      final negative = condition.op == FilterOp.notContains ||
+          condition.op == FilterOp.notEquals ||
+          condition.op == FilterOp.notMatches;
+      if (negative) {
+        return (text == null || _hitsText(condition, text)) &&
+            (orig == null || _hitsText(condition, orig));
+      }
+      return (text != null && _hitsText(condition, text)) ||
+          (orig != null && _hitsText(condition, orig));
     }
     final value = subject.valueOf(condition.field);
     if (value == null) return false;
@@ -230,6 +268,7 @@ class FilterEngine {
       FilterFieldKind.choice => _hitsCode(condition, (value as int).toString()),
       FilterFieldKind.toggle =>
         _codeEquals(condition, (value as bool) ? '1' : '0'),
+      FilterFieldKind.list => false,
     };
   }
 
@@ -341,6 +380,9 @@ class FilterEngine {
     subject: FilterSubject(
       uid: int.tryParse(sample),
       nickname: sample,
+      replyId: int.tryParse(sample),
+      videoId: int.tryParse(sample),
+      dynId: int.tryParse(sample),
       replyContent: sample,
       dynText: sample,
       dynOrigText: sample,

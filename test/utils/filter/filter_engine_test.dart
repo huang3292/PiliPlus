@@ -235,6 +235,96 @@ void main() {
     });
   });
 
+  group('UID 集合、条目 ID 与转发原文', () {
+    test('UID 集合按列表成员判定', () {
+      bool hidden(FilterOp op, List<String> values, int uid) => engine([
+        rule(FilterTarget.reply, cond(FilterField.uidSet, op, values)),
+      ]).decide(
+        target: FilterTarget.reply,
+        subject: FilterSubject(uid: uid),
+      ).isHidden;
+      expect(hidden(FilterOp.inList, ['12345', '42'], 12345), isTrue);
+      expect(hidden(FilterOp.inList, ['12345', '42'], 43), isFalse);
+      expect(hidden(FilterOp.notInList, ['12345', '42'], 43), isTrue);
+      expect(hidden(FilterOp.notInList, ['12345', '42'], 42), isFalse);
+    });
+
+    test('条目 ID 按范围取，不会跨类型误命中', () {
+      final one = rule(
+        FilterTarget.reply,
+        cond(FilterField.itemId, FilterOp.equals, ['99']),
+        source: FilterSource.local,
+      );
+      expect(
+        engine([one]).decide(
+          target: FilterTarget.reply,
+          subject: const FilterSubject(replyId: 99, videoId: 100),
+        ).isHidden,
+        isTrue,
+      );
+      expect(
+        engine([one]).decide(
+          target: FilterTarget.video,
+          subject: const FilterSubject(replyId: 99, videoId: 100),
+        ).isHidden,
+        isFalse,
+      );
+    });
+
+    test('动态正文默认同时匹配转发原文，也可以关掉', () {
+      FilterCondition condition({bool matchOrig = true}) => FilterCondition(
+        field: FilterField.dynText,
+        op: FilterOp.contains,
+        values: ['剧透'],
+        matchOrig: matchOrig,
+      );
+      const subject = FilterSubject(dynText: '正文', dynOrigText: '转发里有剧透');
+      expect(
+        FilterCondition(
+          field: FilterField.dynText,
+          op: FilterOp.contains,
+          values: ['剧透'],
+        ).matchOrig,
+        isTrue,
+      );
+      expect(
+        engine([rule(FilterTarget.dyn, condition())])
+            .decide(target: FilterTarget.dyn, subject: subject)
+            .isHidden,
+        isTrue,
+      );
+      expect(
+        engine([rule(FilterTarget.dyn, condition(matchOrig: false))])
+            .decide(target: FilterTarget.dyn, subject: subject)
+            .isHidden,
+        isFalse,
+      );
+      expect(
+        engine([
+          rule(
+            FilterTarget.dyn,
+            FilterCondition(
+              field: FilterField.dynText,
+              op: FilterOp.notContains,
+              values: ['剧透'],
+            ),
+          ),
+        ]).decide(
+          target: FilterTarget.dyn,
+          subject: const FilterSubject(dynText: '', dynOrigText: ''),
+        ).isHidden,
+        isFalse,
+      );
+    });
+
+    test('UID 集合和条目 ID 的校验', () {
+      expect(cond(FilterField.uidSet, FilterOp.inList, ['1', '0']).problem(), isNotNull);
+      expect(cond(FilterField.uidSet, FilterOp.inList, ['1', '2']).problem(), isNull);
+      expect(cond(FilterField.itemId, FilterOp.equals, ['0']).problem(), isNotNull);
+      expect(cond(FilterField.itemId, FilterOp.equals, ['99']).problem(), isNull);
+    });
+  });
+
   group('判定顺序', () {
     final blacklist = rule(
       FilterTarget.reply,
@@ -424,10 +514,39 @@ void main() {
       expect(FilterField.videoZone.availableFor(FilterTarget.video), isTrue);
       expect(FilterField.dynOrigText.availableFor(FilterTarget.dyn), isTrue);
     });
+
+    test('例外冲突能识别单 UID、区间和 UID 集合', () {
+      final single = rule(
+        FilterTarget.reply,
+        cond(FilterField.uid, FilterOp.equals, ['42']),
+      );
+      final range = rule(
+        FilterTarget.reply,
+        cond(FilterField.uid, FilterOp.between, ['40', '50']),
+      );
+      final set = rule(
+        FilterTarget.reply,
+        cond(FilterField.uidSet, FilterOp.inList, ['7', '42']),
+      );
+      final greater = rule(
+        FilterTarget.reply,
+        cond(FilterField.uid, FilterOp.gt, ['40']),
+      );
+      final notInSet = rule(
+        FilterTarget.reply,
+        cond(FilterField.uidSet, FilterOp.notInList, ['7']),
+      );
+      expect(single.targetsUid(42), isTrue);
+      expect(range.targetsUid(45), isTrue);
+      expect(set.targetsUid(42), isTrue);
+      expect(greater.targetsUid(45), isTrue);
+      expect(notInSet.targetsUid(42), isTrue);
+      expect(single.targetsUid(43), isFalse);
+    });
   });
 
   group('存储与导入', () {
-    test('一条规则能原样存回去', () {
+    test('规则能原样存回去，来源和动态开关不丢', () {
       final config = FilterConfig(
         rules: [
           FilterRule(
@@ -439,6 +558,28 @@ void main() {
             ],
             action: FilterAction.remove,
           ),
+          FilterRule(
+            id: 4,
+            targets: const {FilterTarget.dyn},
+            source: FilterSource.local,
+            conditions: [
+              FilterCondition(
+                field: FilterField.dynText,
+                op: FilterOp.contains,
+                values: ['转发'],
+                matchOrig: false,
+              ),
+            ],
+          ),
+          FilterRule(
+            id: 5,
+            targets: const {FilterTarget.reply},
+            source: FilterSource.local,
+            conditions: [
+              cond(FilterField.uidSet, FilterOp.inList, ['1', '2']),
+              cond(FilterField.itemId, FilterOp.equals, ['99']),
+            ],
+          ),
         ],
         exempts: const [FilterExempt(id: 2, uid: 42, name: '好友')],
         officialBlacklist: const [FilterExempt(id: 3, uid: 99, name: '黑名单')],
@@ -447,9 +588,14 @@ void main() {
       );
       final decoded = FilterConfig.fromJson(jsonDecode(jsonEncode(config)) as Map);
       expect(decoded.version, FilterConfig.currentVersion);
-      expect(decoded.rules.single.targets, {FilterTarget.reply, FilterTarget.dyn});
-      expect(decoded.rules.single.conditions, hasLength(2));
-      expect(decoded.rules.single.action, FilterAction.remove);
+      expect(decoded.rules, hasLength(3));
+      expect(decoded.rules.first.targets, {FilterTarget.reply, FilterTarget.dyn});
+      expect(decoded.rules.first.conditions, hasLength(2));
+      expect(decoded.rules.first.action, FilterAction.remove);
+      expect(decoded.rules[1].source, FilterSource.local);
+      expect(decoded.rules[1].conditions.single.matchOrig, isFalse);
+      expect(decoded.rules.last.conditions.first.field, FilterField.uidSet);
+      expect(decoded.rules.last.conditions.last.field, FilterField.itemId);
       expect(decoded.exempts.single.name, '好友');
       expect(decoded.officialBlacklist.single.uid, 99);
       expect(decoded.officialAccountMid, 123);

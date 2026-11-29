@@ -8,13 +8,38 @@ import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:flutter/foundation.dart';
 
+enum HideUndoResult { undone, onlyExemptRestored, blocked }
+
+/// 一次「隐藏此人/本条」的可撤销事务。只记录受影响的规则，不恢复整份配置，
+/// 避免撤销时把用户之后做的其它修改一起抹掉。
+class HideTransaction {
+  final FilterRule? previous;
+  final FilterRule post;
+  final bool created;
+  final bool changed;
+  final FilterExempt? previousExempt;
+  final List<FilterExempt> exemptsAfter;
+  final int revision;
+
+  const HideTransaction({
+    required this.previous,
+    required this.post,
+    required this.created,
+    required this.changed,
+    this.previousExempt,
+    this.exemptsAfter = const [],
+    required this.revision,
+  });
+}
+
 /// 隐藏规则的读写入口：启动时加载、把旧数据一次性搬到当前版本，
 /// 之后所有判定都走内存里的引擎。
 abstract final class FilterStore {
   static FilterConfig _config = FilterConfig.empty;
   static FilterEngine _engine = FilterEngine(_config);
 
-  /// 规则、例外或显示设置一变就 +1，已经打开的设置页靠它刷新。
+  /// 规则、例外、官方黑名单或显示设置一变就 +1；规则页和已渲染卡片/动态
+  /// 靠它刷新，评论则在 build 时按 rpid 重算。
   static final ValueNotifier<int> revision = ValueNotifier(0);
 
   static FilterEngine get engine => _engine;
@@ -167,11 +192,12 @@ abstract final class FilterStore {
   }
 
   /// 条目上的「隐藏此人」：同一个 uid 可以只隐藏评论，也可以一起隐藏视频和动态。
-  static Future<void> blockUid(
+  static Future<HideTransaction> blockUid(
     int uid,
     Set<FilterTarget> targets, {
     String name = '',
   }) async {
+    if (uid <= 0 || targets.isEmpty) throw ArgumentError('UID 和范围不能为空');
     final rules = [..._config.rules];
     final index = rules.indexWhere(
       (rule) =>
@@ -181,42 +207,162 @@ abstract final class FilterStore {
           rule.conditions.first.op == FilterOp.equals &&
           rule.conditions.first.values.first == '$uid',
     );
-
-    if (index < 0) {
-      rules.add(
-        FilterRule(
-          id: nextId(rules),
-          targets: targets,
-          source: FilterSource.local,
-          conditions: [
-            FilterCondition(
-              field: FilterField.uid,
-              op: FilterOp.equals,
-              values: ['$uid'],
-            ),
-          ],
-        ),
-      );
-    } else {
-      final old = rules[index];
-      final merged = {...old.targets, ...targets};
-      if (merged.length == old.targets.length && old.enabled) {
-        return;
-      }
-      rules[index] = FilterRule(
-        id: old.id,
-        enabled: true,
-        targets: merged,
-        conditions: old.conditions,
-        action: old.action,
-        source: old.source,
-      );
+    final previous = index < 0 ? null : rules[index];
+    final previousExempt = exemptOf(uid);
+    final created = previous == null;
+    final post = created
+        ? FilterRule(
+            id: nextId(rules),
+            targets: {...targets},
+            source: FilterSource.local,
+            conditions: [
+              FilterCondition(
+                field: FilterField.uid,
+                op: FilterOp.equals,
+                values: ['$uid'],
+              ),
+            ],
+          )
+        : FilterRule(
+            id: previous.id,
+            enabled: true,
+            targets: {...previous.targets, ...targets},
+            conditions: previous.conditions,
+            action: previous.action,
+            source: previous.source,
+          );
+    if (created) {
+      rules.add(post);
+      await save(_config.copyWith(rules: rules));
+    } else if (!_sameRule(previous, post)) {
+      rules[index] = post;
+      await save(_config.copyWith(rules: rules));
     }
-    await save(_config.copyWith(rules: rules));
     if (name.isNotEmpty) {
       // 只为了以后看得懂这条规则是谁，匹配仍然只认 UID。
       await _rememberName(uid, name);
     }
+    return HideTransaction(
+      previous: previous,
+      post: post,
+      created: created,
+      changed: created || previous == null || !_sameRule(previous, post),
+      previousExempt: previousExempt,
+      exemptsAfter: [..._config.exempts],
+      revision: revision.value,
+    );
+  }
+
+  /// 「仅隐藏本条」：评论用 rpid、视频用 avid、动态用 dynId。
+  static Future<HideTransaction> blockItem(
+    FilterTarget target,
+    int itemId, {
+    int? uid,
+  }) async {
+    if (itemId <= 0) throw ArgumentError.value(itemId, 'itemId');
+    final post = FilterRule(
+      id: nextId(),
+      targets: {target},
+      source: FilterSource.local,
+      conditions: [
+        FilterCondition(
+          field: FilterField.itemId,
+          op: FilterOp.equals,
+          values: ['$itemId'],
+        ),
+        if (uid != null && uid > 0)
+          FilterCondition(
+            field: FilterField.uid,
+            op: FilterOp.equals,
+            values: ['$uid'],
+          ),
+      ],
+    );
+    await save(_config.copyWith(rules: [..._config.rules, post]));
+    return HideTransaction(
+      previous: null,
+      post: post,
+      created: true,
+      changed: true,
+      exemptsAfter: [..._config.exempts],
+      revision: revision.value,
+    );
+  }
+
+  /// 只撤销这一次动作；期间规则被改过就拒绝规则回滚，但若例外名单没被
+  /// 后续动过，仍会把这次移除的例外单独恢复，避免悄悄少一个放行入口。
+  static Future<HideUndoResult> undoHide(HideTransaction transaction) async {
+    final rules = [..._config.rules];
+    final index = rules.indexWhere((rule) => rule.id == transaction.post.id);
+    var ruleUndone = false;
+    if (revision.value == transaction.revision) {
+      if (transaction.created) {
+        if (index < 0 || _sameRule(rules[index], transaction.post)) {
+          if (index >= 0) rules.removeAt(index);
+          ruleUndone = true;
+        }
+      } else {
+        final previous = transaction.previous;
+        if (previous != null &&
+            index >= 0 &&
+            _sameRule(rules[index], transaction.post)) {
+          rules[index] = previous;
+          ruleUndone = true;
+        }
+      }
+    }
+
+    final exempt = transaction.previousExempt;
+    final exemptRestored = exempt != null &&
+        !isExempt(exempt.uid) &&
+        _sameExempts(_config.exempts, transaction.exemptsAfter);
+    if (ruleUndone) await save(_config.copyWith(rules: rules));
+    if (exemptRestored) {
+      await save(
+        _config.copyWith(exempts: [..._config.exempts, exempt]),
+      );
+    }
+    if (ruleUndone) return HideUndoResult.undone;
+    return exemptRestored
+        ? HideUndoResult.onlyExemptRestored
+        : HideUndoResult.blocked;
+  }
+
+  static bool _sameExempts(List<FilterExempt> a, List<FilterExempt> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].id != b[i].id || a[i].uid != b[i].uid || a[i].name != b[i].name) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  static bool _sameRule(FilterRule a, FilterRule b) {
+    if (a.id != b.id ||
+        a.enabled != b.enabled ||
+        a.action != b.action ||
+        a.source != b.source ||
+        a.targets.length != b.targets.length ||
+        !a.targets.containsAll(b.targets) ||
+        a.conditions.length != b.conditions.length) {
+      return false;
+    }
+    for (var i = 0; i < a.conditions.length; i++) {
+      final x = a.conditions[i];
+      final y = b.conditions[i];
+      if (x.field != y.field ||
+          x.op != y.op ||
+          x.caseSensitive != y.caseSensitive ||
+          x.matchOrig != y.matchOrig ||
+          x.values.length != y.values.length) {
+        return false;
+      }
+      for (var j = 0; j < x.values.length; j++) {
+        if (x.values[j] != y.values[j]) return false;
+      }
+    }
+    return true;
   }
 
   // ---------------------------------------------------------------- 官方黑名单

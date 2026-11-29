@@ -51,18 +51,19 @@ class DynamicsDataModel {
 
   /// 动态列表取得到的依据只有作者与正文（含转发的原文），其余字段留空，
   /// 规则不能因为接口没给某个字段就判定命中。
-  static FilterDecision _decide(
-    DynamicItemModel item, {
-    required bool legacyHit,
-  }) {
+  static FilterDecision decisionFor(DynamicItemModel item) {
     final author = item.modules.moduleAuthor;
     final orig = item.orig;
     final vip = author?.vip;
+    final legacyHit = enableFilter &&
+        (banWordForDyn.hasMatch(_getMatchText(item)) ||
+            (orig != null && banWordForDyn.hasMatch(_getMatchText(orig))));
     return FilterJudge.decide(
       target: FilterTarget.dyn,
       subject: FilterSubject(
         uid: author?.mid,
         nickname: author?.name,
+        dynId: int.tryParse(item.idStr),
         dynText: _getMatchText(item),
         dynOrigText: orig == null ? null : _getMatchText(orig),
         officialType: author?.officialVerify?.type,
@@ -90,15 +91,10 @@ class DynamicsDataModel {
                     'ADDITIONAL_TYPE_GOODS')) {
           continue;
         }
-        final legacyHit = enableFilter &&
-            (banWordForDyn.hasMatch(_getMatchText(item)) ||
-                (item.orig != null &&
-                    banWordForDyn.hasMatch(_getMatchText(item.orig!))));
-        final decision = _decide(item, legacyHit: legacyHit);
+        final decision = decisionFor(item);
         if (decision.isHidden) {
-          // 动作是「直接移除」才真的丢掉，其余保留下来渲染占位卡。
+          // 动作是「直接移除」才真的丢掉，其余保留下来由面板按当前规则渲染。
           if (decision.shouldRemove) continue;
-          item.hiddenBy = decision;
         }
         items!.add(item);
       }
@@ -120,9 +116,6 @@ class DynamicItemModel {
   bool? visible;
 
   late bool linkFolded = false;
-
-  /// 命中隐藏规则时的结论，为空表示正常显示；条目照常留在列表里。
-  FilterDecision? hiddenBy;
 
   // opus
   Fallback? fallback;

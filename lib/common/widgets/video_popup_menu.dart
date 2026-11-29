@@ -272,7 +272,7 @@ class VideoPopupMenu extends StatelessWidget {
                     uid: videoItem.owner.mid!,
                     nickname: videoItem.owner.name!,
                     presets: const {FilterTarget.video},
-                    onBlocked: onRemove,
+                    itemId: videoItem.aid,
                   ),
                 ),
                 _VideoCustomAction(

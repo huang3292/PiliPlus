@@ -64,7 +64,7 @@ class _FilterRulesPageState extends State<FilterRulesPage>
               localFileName: () => 'filterRules',
               onExport: () =>
                   Utils.jsonEncoder.convert(FilterStore.config.toJson()),
-              onImport: _controller.importConfig,
+              onImport: (json) => _controller.importConfig(context, json),
             ),
           ),
         ],
@@ -212,14 +212,27 @@ class _FilterRulesPageState extends State<FilterRulesPage>
           subtitle: Text('UID ${exempt.uid}'),
           trailing: IconButton(
             icon: const Icon(Icons.delete_outline),
-            onPressed: () => showConfirmDialog(
-              context: context,
-              title: const Text('确定移出例外名单？'),
-              onConfirm: () {
-                _controller.removeExempt(exempt);
-                SmartDialog.showToast('已移除');
-              },
-            ),
+            onPressed: () {
+              final hits = _controller.rules
+                  .where((rule) => rule.enabled && rule.targetsUid(exempt.uid))
+                  .length;
+              final official = FilterStore.config.officialBlacklist.any(
+                (entry) => entry.uid == exempt.uid,
+              );
+              showConfirmDialog(
+                context: context,
+                title: Text(
+                  hits > 0 || official
+                      ? '移出后他会重新被${hits > 0 ? ' $hits 条规则' : ''}'
+                            '${official ? '${hits > 0 ? '和' : ''}B 站黑名单' : ''}隐藏'
+                      : '确定移出例外名单？',
+                ),
+                onConfirm: () {
+                  _controller.removeExempt(exempt);
+                  SmartDialog.showToast('已移除');
+                },
+              );
+            },
           ),
         );
       },

@@ -71,6 +71,9 @@ enum FilterFieldKind {
 
   /// 是/否。
   toggle,
+
+  /// UID 集合，界面用逐项添加，不要求手打分隔符。
+  list,
 }
 
 enum FilterField {
@@ -89,8 +92,18 @@ enum FilterField {
     FilterFieldKind.number,
     {FilterTarget.reply, FilterTarget.video, FilterTarget.dyn},
   ),
+  uidSet(
+    'UID 集合',
+    FilterFieldKind.list,
+    {FilterTarget.reply, FilterTarget.video, FilterTarget.dyn},
+  ),
   uidLength(
     'UID 位数',
+    FilterFieldKind.number,
+    {FilterTarget.reply, FilterTarget.video, FilterTarget.dyn},
+  ),
+  itemId(
+    '条目 ID',
     FilterFieldKind.number,
     {FilterTarget.reply, FilterTarget.video, FilterTarget.dyn},
   ),
@@ -110,6 +123,9 @@ enum FilterField {
   final Set<FilterTarget> _targets;
 
   bool availableFor(FilterTarget target) => _targets.contains(target);
+
+  /// 条目 ID 只由“仅隐藏本条”创建，普通新建规则里不展示。
+  bool get userVisible => this != itemId;
 
   /// 该范围下为什么不能用这个字段，界面上要说清楚，不能留空入口。
   String? unavailableReason(FilterTarget target) {
@@ -192,29 +208,33 @@ T? _parse<T extends Enum>(List<T> values, Object? name) {
 }
 
 /// 界面上「怎么算命中」只列出这个字段能用的操作符。
-List<FilterOp> allowedOps(FilterField field) => switch (field.kind) {
-  FilterFieldKind.text => const [
-    FilterOp.contains,
-    FilterOp.notContains,
-    FilterOp.equals,
-    FilterOp.notEquals,
-    FilterOp.startsWith,
-    FilterOp.endsWith,
-    FilterOp.matches,
-    FilterOp.notMatches,
-  ],
-  FilterFieldKind.number => const [
-    FilterOp.equals,
-    FilterOp.notEquals,
-    FilterOp.lt,
-    FilterOp.lte,
-    FilterOp.gt,
-    FilterOp.gte,
-    FilterOp.between,
-  ],
-  FilterFieldKind.choice => const [FilterOp.inList, FilterOp.notInList],
-  FilterFieldKind.toggle => const [FilterOp.equals, FilterOp.notEquals],
-};
+List<FilterOp> allowedOps(FilterField field) {
+  if (field == FilterField.itemId) return const [FilterOp.equals];
+  return switch (field.kind) {
+    FilterFieldKind.text => const [
+      FilterOp.contains,
+      FilterOp.notContains,
+      FilterOp.equals,
+      FilterOp.notEquals,
+      FilterOp.startsWith,
+      FilterOp.endsWith,
+      FilterOp.matches,
+      FilterOp.notMatches,
+    ],
+    FilterFieldKind.number => const [
+      FilterOp.equals,
+      FilterOp.notEquals,
+      FilterOp.lt,
+      FilterOp.lte,
+      FilterOp.gt,
+      FilterOp.gte,
+      FilterOp.between,
+    ],
+    FilterFieldKind.choice => const [FilterOp.inList, FilterOp.notInList],
+    FilterFieldKind.toggle => const [FilterOp.equals, FilterOp.notEquals],
+    FilterFieldKind.list => const [FilterOp.inList, FilterOp.notInList],
+  };
+}
 
 class FilterCondition {
   final FilterField field;
@@ -224,12 +244,16 @@ class FilterCondition {
   final List<String> values;
   final bool caseSensitive;
 
+  /// 动态正文条件默认同时看转发原文；其它字段恒为 false。
+  final bool matchOrig;
+
   const FilterCondition({
     required this.field,
     required this.op,
     required this.values,
     this.caseSensitive = false,
-  });
+    bool? matchOrig,
+  }) : matchOrig = field == FilterField.dynText && (matchOrig ?? true);
 
   /// 返回不能保存的原因，界面上直接显示这句话。
   String? problem() {
@@ -270,6 +294,12 @@ class FilterCondition {
         return values.first == '0' || values.first == '1'
             ? null
             : '只能选是或否';
+      case FilterFieldKind.list:
+        for (final value in values) {
+          final uid = int.tryParse(value);
+          if (uid == null || uid <= 0) return 'UID 集合里的每一项都必须是正整数';
+        }
+        return null;
     }
   }
 
@@ -278,6 +308,7 @@ class FilterCondition {
       return 'UID 位数在 1~19 之间';
     }
     if (field == FilterField.uid && value <= 0) return 'UID 必须是正整数';
+    if (field == FilterField.itemId && value <= 0) return '条目 ID 必须是正整数';
     if (field == FilterField.level && (value < 0 || value > 6)) {
       return '用户等级只有 Lv0~Lv6';
     }
@@ -290,6 +321,7 @@ class FilterCondition {
       FilterFieldKind.toggle => values
           .map((value) => FilterField.optionLabel(field, value))
           .join('、'),
+      FilterFieldKind.list => values.join('、'),
       _ => op == FilterOp.between
           ? '${values.first}~${values.last}'
           : op == FilterOp.matches || op == FilterOp.notMatches
@@ -304,6 +336,7 @@ class FilterCondition {
     'op': op.name,
     'values': values,
     if (caseSensitive && op.needsCaseSensitive) 'caseSensitive': true,
+    if (field == FilterField.dynText) 'matchOrig': matchOrig,
   };
 
   /// 字段、操作符或值对不上时返回 null，由调用方决定丢弃还是报错。
@@ -318,6 +351,7 @@ class FilterCondition {
       op: op,
       values: values,
       caseSensitive: json['caseSensitive'] == true,
+      matchOrig: json['matchOrig'] is bool ? json['matchOrig'] as bool : null,
     );
     return condition.problem() == null ? condition : null;
   }
@@ -385,6 +419,48 @@ class FilterRule {
     }
     if (brokenPattern != null) return '正则表达式写错了，先改好再保存';
     return null;
+  }
+
+  /// 这条规则是否可能盯着某个 UID，用于例外冲突提示。
+  bool targetsUid(int uid) {
+    for (final condition in conditions) {
+      if (condition.field == FilterField.uidSet) {
+        final listed = condition.values.any(
+          (value) => int.tryParse(value) == uid,
+        );
+        if (condition.op == FilterOp.inList ? listed : !listed) return true;
+        continue;
+      }
+      if (condition.field != FilterField.uid &&
+          condition.field != FilterField.uidLength) {
+        continue;
+      }
+      if (condition.values.isEmpty) continue;
+      final actual = condition.field == FilterField.uid
+          ? uid
+          : uid.toString().length;
+      if (condition.op == FilterOp.between && condition.values.length > 1) {
+        final min = int.tryParse(condition.values[0]);
+        final max = int.tryParse(condition.values[1]);
+        if (min != null && max != null && actual >= min && actual <= max) {
+          return true;
+        }
+        continue;
+      }
+      final bound = int.tryParse(condition.values.first);
+      if (bound == null) continue;
+      final matches = switch (condition.op) {
+        FilterOp.equals => actual == bound,
+        FilterOp.notEquals => actual != bound,
+        FilterOp.lt => actual < bound,
+        FilterOp.lte => actual <= bound,
+        FilterOp.gt => actual > bound,
+        FilterOp.gte => actual >= bound,
+        _ => false,
+      };
+      if (matches) return true;
+    }
+    return false;
   }
 
   /// 规则里只要有一个字段在该范围不可用，这个范围就不能留。

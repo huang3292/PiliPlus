@@ -1,7 +1,11 @@
+import 'dart:convert';
+
+import 'package:PiliPlus/pages/filter_rules/conflict.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/filter/filter_store.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 规则页管理的范围。弹幕走 B 站服务端的屏蔽规则（uid 还是哈希过的），
 /// 不在这个列表里，以后单独设计；搜索结果暂时没有接入判定。
@@ -70,10 +74,16 @@ class FilterRulesController extends GetxController {
   }
 
   /// 导入 JSON 文件：同一条规则不重复添加，换账号登录时可以直接合并。
-  Future<void> importConfig(Map json) async {
+  Future<void> importConfig(BuildContext context, Map json) async {
     final incoming = FilterConfig.fromJson(json);
     if (incoming.rules.isEmpty && incoming.exempts.isEmpty) {
       throw Exception('文件里没有可用的规则');
+    }
+    final conflicts = FilterStore.config.exempts.where(
+      (entry) => incoming.rules.any((rule) => rule.targetsUid(entry.uid)),
+    );
+    if (!await confirmExemptConflicts(context, conflicts, action: '导入这些隐藏规则')) {
+      return;
     }
     final merged = [...rules];
     final known = merged.map(_signature).toSet();
@@ -89,7 +99,7 @@ class FilterRulesController extends GetxController {
             targets: rule.targets,
             conditions: rule.conditions,
             action: rule.action,
-            source: FilterSource.manual,
+            source: rule.source,
           ),
         );
       }
@@ -123,12 +133,14 @@ class FilterRulesController extends GetxController {
     SmartDialog.showToast('新增了 $importedRules 条规则、$importedExempts 条例外');
   }
 
-  static String _signature(FilterRule rule) => [
-    for (final target in rule.targets.toList()..sort((a, b) => a.index - b.index))
-      target.name,
-    for (final condition in rule.conditions)
-      '${condition.field.name}/${condition.op.name}/'
-          '${condition.values.join()}/${condition.caseSensitive}',
-    rule.action?.name ?? '',
-  ].join('|');
+  static String _signature(FilterRule rule) => jsonEncode({
+    'on': rule.enabled,
+    'targets': [
+      for (final target in rule.targets.toList()..sort((a, b) => a.index - b.index))
+        target.name,
+    ],
+    'conditions': [for (final condition in rule.conditions) condition.toJson()],
+    'action': rule.action?.name,
+    'source': rule.source.name,
+  });
 }

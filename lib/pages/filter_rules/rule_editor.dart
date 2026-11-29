@@ -1,13 +1,15 @@
+import 'package:PiliPlus/pages/filter_rules/conflict.dart';
 import 'package:PiliPlus/pages/filter_rules/controller.dart';
 import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
 import 'package:PiliPlus/utils/filter/filter_engine.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
+import 'package:PiliPlus/utils/filter/filter_store.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 新建/修改一条规则。字段、匹配方式、动作全部从列表里点出来，
-/// 只有正则方式需要自己写表达式；底部会按每个勾选的范围分别说明会不会命中。
+/// 新建/修改一条规则。条件、字段、匹配方式、动作全部从列表里点出来；
+/// 只有文本/正则需要自己写内容，底部会按每个勾选的范围分别预览。
 Future<void> showRuleEditorDialog(
   BuildContext context, {
   required FilterRule rule,
@@ -31,178 +33,90 @@ class _RuleEditorDialog extends StatefulWidget {
 
 class _RuleEditorDialogState extends State<_RuleEditorDialog> {
   late final Set<FilterTarget> _targets;
-  late FilterField _field;
-  late FilterOp _op;
-  late bool _caseSensitive;
+  late List<FilterCondition> _conditions;
   late FilterAction? _action;
-  late List<String> _options;
-
-  final _valueController = TextEditingController();
-  final _upperController = TextEditingController();
-  final _exceptController = TextEditingController();
   final _sampleController = TextEditingController();
 
-  FilterCondition get _main => FilterCondition(
-    field: _field,
-    op: _op,
-    values: _values,
-    caseSensitive: _caseSensitive,
+  FilterRule get _draft => FilterRule(
+    id: widget.rule.id,
+    enabled: widget.rule.enabled,
+    targets: {..._targets},
+    conditions: [for (final condition in _conditions) condition],
+    action: _action,
+    source: widget.rule.source,
   );
 
-  List<String> get _values => switch (_field.kind) {
-    FilterFieldKind.choice || FilterFieldKind.toggle => _options,
-    _ => _op == FilterOp.between
-        ? [_valueController.text.trim(), _upperController.text.trim()]
-        : [_valueController.text.trim()],
-  };
-
-  bool get _isText => _field.kind == FilterFieldKind.text;
-
-  bool get _isDigits => _field.kind == FilterFieldKind.number;
-
-  /// 「但不含」这一层只在文本条件上有意义。
-  bool get _canExcept => _isText && _op != FilterOp.notContains;
-
-  String? get _exceptText {
-    if (!_canExcept) return null;
-    final text = _exceptController.text.trim();
-    return text.isEmpty ? null : text;
-  }
-
-  FilterRule get _draft {
-    final except = _exceptText;
-    return FilterRule(
-      id: widget.rule.id,
-      enabled: widget.rule.enabled,
-      targets: {..._targets},
-      conditions: [
-        _main,
-        if (except != null)
-          FilterCondition(
-            field: _field,
-            op: FilterOp.notContains,
-            values: [except],
-            caseSensitive: _caseSensitive,
-          ),
-      ],
-      action: _action,
-      // 用户改过就算手动规则，旧关键词搬来的那条不再算「旧数据」。
-      source: FilterSource.manual,
-    );
-  }
-
   String? get _problem => _draft.problem();
-
   bool get _canSave => _problem == null;
 
   @override
   void initState() {
     super.initState();
-    final rule = widget.rule;
-    _targets = {...rule.targets};
-    final condition = rule.conditions.first;
-    _field = condition.field;
-    _op = condition.op;
-    _caseSensitive = condition.caseSensitive;
-    _action = rule.action;
-    _options = switch (_field.kind) {
-      FilterFieldKind.choice || FilterFieldKind.toggle => condition.values,
-      _ => const [],
-    };
-    if (_op == FilterOp.between && condition.values.length > 1) {
-      _valueController.text = condition.values.first;
-      _upperController.text = condition.values[1];
-    } else if (_field.kind != FilterFieldKind.choice &&
-        _field.kind != FilterFieldKind.toggle) {
-      _valueController.text = condition.values.isNotEmpty
-          ? condition.values.first
-          : '';
-    }
-    final except = rule.conditions.length > 1 ? rule.conditions[1] : null;
-    if (except != null && except.op == FilterOp.notContains) {
-      _exceptController.text = except.values.first;
-    }
-    for (final controller in _controllers) {
-      controller.addListener(_onInputChanged);
-    }
+    _targets = {...widget.rule.targets};
+    _conditions = [...widget.rule.conditions];
+    _action = widget.rule.action;
+    _sampleController.addListener(_onSampleChanged);
   }
 
-  List<TextEditingController> get _controllers =>
-      [_valueController, _upperController, _exceptController, _sampleController];
-
-  void _onInputChanged() {
+  void _onSampleChanged() {
     if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
-    for (final controller in _controllers) {
-      controller.dispose();
-    }
+    _sampleController.dispose();
     super.dispose();
   }
 
-  /// 当前勾选的范围能一起支持哪些字段：某条规则勾了评论+视频，
-  /// 就只列两边都取得到数据的字段，避免存一条永远不生效的规则。
   List<FilterField> get _availableFields {
-    if (_targets.isEmpty) return FilterField.values.toList();
-    return FilterField.values
+    final fields = FilterField.values
+        .where((field) => field.userVisible)
         .where(
-          (field) => _targets.every((target) => field.availableFor(target)),
+          (field) => _targets.isEmpty ||
+              _targets.every(field.availableFor),
         )
         .toList(growable: false);
+    return fields;
   }
 
-  void _setField(FilterField field) {
-    final allowed = allowedOps(field);
-    setState(() {
-      _field = field;
-      if (!allowed.contains(_op)) _op = allowed.first;
-      _options = const [];
-      if (field.kind == FilterFieldKind.toggle) _options = const ['1'];
-      _valueController.clear();
-      _upperController.clear();
-    });
-  }
-
-  void _setOp(FilterOp op) {
-    setState(() {
-      _op = op;
-      if (op != FilterOp.between) _upperController.clear();
-    });
-  }
-
-  Future<void> _pickField() async {
+  Future<void> _addCondition() async {
     final fields = _availableFields;
     if (fields.isEmpty) {
-      _showNote('这几个范围没有共同的判断依据，请少勾一个范围');
+      SmartDialog.showToast('这几个范围没有共同的判断依据，请少勾一个范围');
       return;
     }
-    final field = await showDialog<FilterField>(
+    final field = fields.first;
+    final initial = FilterCondition(
+      field: field,
+      op: allowedOps(field).first,
+      values: switch (field.kind) {
+        FilterFieldKind.toggle => const ['1'],
+        FilterFieldKind.choice => [FilterField.optionsFor(field).first.$1],
+        FilterFieldKind.list => const [],
+        _ => const [''],
+      },
+    );
+    final condition = await showDialog<FilterCondition>(
       context: context,
-      builder: (context) => SelectDialog<FilterField>(
-        title: '隐藏依据',
-        value: fields.contains(_field) ? _field : fields.first,
-        values: [
-          for (final item in fields) (item, item.label),
-        ],
+      builder: (_) => _ConditionEditorDialog(
+        initial: initial,
+        availableFields: fields,
       ),
     );
-    if (field != null) _setField(field);
+    if (condition == null) return;
+    setState(() => _conditions.add(condition));
   }
 
-  Future<void> _pickOp() async {
-    final op = await showDialog<FilterOp>(
+  Future<void> _editCondition(int index) async {
+    final condition = await showDialog<FilterCondition>(
       context: context,
-      builder: (context) => SelectDialog<FilterOp>(
-        title: '怎么算命中',
-        value: _op,
-        values: [
-          for (final item in allowedOps(_field)) (item, item.label),
-        ],
+      builder: (_) => _ConditionEditorDialog(
+        initial: _conditions[index],
+        availableFields: _availableFields,
       ),
     );
-    if (op != null) _setOp(op);
+    if (condition == null) return;
+    setState(() => _conditions[index] = condition);
   }
 
   Future<void> _pickAction() async {
@@ -229,38 +143,18 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
     );
   }
 
-  /// 选项类字段（认证、大会员类型）可以多选，纯点选，不要求用户写编号。
-  Future<void> _pickOptions() async {
-    final options = FilterField.optionsFor(_field);
-    if (options.isEmpty) return;
-    final selected = await showDialog<List<String>>(
-      context: context,
-      builder: (context) => _OptionDialog(
-        title: _field.label,
-        options: options,
-        selected: _options,
-        single: _field.kind == FilterFieldKind.toggle,
-      ),
+  Future<void> _confirm() async {
+    final draft = _draft;
+    if (draft.problem() != null) return;
+    final conflicts = FilterStore.config.exempts.where(
+      (entry) => draft.targetsUid(entry.uid),
     );
-    if (selected != null) setState(() => _options = selected);
-  }
-
-  String get _valueLabel {
-    if (_field.kind == FilterFieldKind.choice ||
-        _field.kind == FilterFieldKind.toggle) {
-      if (_options.isEmpty) return '还没选';
-      return _options.map((value) => FilterField.optionLabel(_field, value)).join('、');
+    if (!await confirmExemptConflicts(context, conflicts, action: '保存这条隐藏规则')) {
+      return;
     }
-    if (_op == FilterOp.between) {
-      final lower = _valueController.text.trim();
-      final upper = _upperController.text.trim();
-      return lower.isEmpty || upper.isEmpty ? '还没填' : '$lower ~ $upper';
-    }
-    return _valueController.text.trim().isEmpty ? '还没填' : _valueController.text.trim();
-  }
-
-  void _showNote(String text) {
-    SmartDialog.showToast(text);
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    widget.onSave(draft);
   }
 
   @override
@@ -269,7 +163,7 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
     final problem = _problem;
     return AlertDialog(
       clipBehavior: Clip.hardEdge,
-      constraints: const BoxConstraints.tightFor(width: 360),
+      constraints: const BoxConstraints.tightFor(width: 390),
       title: const Text('隐藏规则'),
       content: Material(
         type: MaterialType.transparency,
@@ -291,39 +185,61 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
                     } else {
                       _targets.remove(target);
                     }
-                    final fields = _availableFields;
-                    if (!fields.contains(_field) && fields.isNotEmpty) {
-                      _field = fields.first;
-                      final allowed = allowedOps(_field);
-                      if (!allowed.contains(_op)) _op = allowed.first;
-                    }
                   }),
                 ),
               Divider(color: theme.colorScheme.outlineVariant),
-              _pickerRow('隐藏依据', _field.label, _pickField),
-              if (allowedOps(_field).length > 1)
-                _pickerRow('条件', _op.label, _pickOp),
-              const SizedBox(height: 8),
-              _valueEditor(theme),
-              if (_isText) ...[
-                SwitchListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    '区分大小写',
-                    style: theme.textTheme.bodyMedium,
+              _label('条件（全部满足才命中）'),
+              if (_conditions.isEmpty)
+                _note('至少添加一个条件', theme.colorScheme.error),
+              for (var i = 0; i < _conditions.length; i++)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  child: ListTile(
+                    dense: true,
+                    leading: Text('${i + 1}'),
+                    title: Text(
+                      _conditions[i].describe(),
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    subtitle: Text(
+                      _conditions[i].problem() ?? '点击修改这个条件',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: _conditions[i].problem() == null
+                            ? theme.colorScheme.outline
+                            : theme.colorScheme.error,
+                      ),
+                    ),
+                    onTap: () => _editCondition(i),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: '修改条件',
+                          onPressed: () => _editCondition(i),
+                          icon: const Icon(Icons.edit_outlined, size: 19),
+                        ),
+                        IconButton(
+                          tooltip: '删除条件',
+                          onPressed: () => setState(() => _conditions.removeAt(i)),
+                          icon: const Icon(Icons.delete_outline, size: 19),
+                        ),
+                      ],
+                    ),
                   ),
-                  value: _caseSensitive,
-                  onChanged: (value) => setState(() => _caseSensitive = value),
                 ),
-                if (_canExcept) ...[
-                  _label('但不含（可选，用来避免误伤）'),
-                  _textField(_exceptController, '例如：免剧透'),
-                ],
-              ],
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _availableFields.isEmpty ? null : _addCondition,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('添加条件'),
+                ),
+              ),
+              const SizedBox(height: 4),
               _pickerRow('命中之后', _action?.label ?? '跟随范围默认', _pickAction),
-              _hint(),
-              if (problem != null && _valueLabel != '还没填')
+              _hint(theme),
+              if (problem != null && _conditions.isNotEmpty)
                 _note(problem, theme.colorScheme.error),
               if (_canPreview) ...[
                 _label('测试一下（单独看这条规则）'),
@@ -340,66 +256,20 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
           child: Text('取消', style: TextStyle(color: theme.colorScheme.outline)),
         ),
         FilledButton(
-          onPressed: _canSave
-              ? () {
-                  final draft = _draft;
-                  Navigator.of(context).pop();
-                  widget.onSave(draft);
-                }
-              : null,
+          onPressed: _canSave ? _confirm : null,
           child: const Text('保存'),
         ),
       ],
     );
   }
 
-  Widget _valueEditor(ThemeData theme) {
-    if (_field.kind == FilterFieldKind.choice ||
-        _field.kind == FilterFieldKind.toggle) {
-      return _pickerRow('要求', _valueLabel, _pickOptions);
-    }
-    if (_op == FilterOp.between) {
-      return Row(
-        children: [
-          Expanded(child: _textField(_valueController, '最小值', digits: true)),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Text('~', style: theme.textTheme.bodyMedium),
-          ),
-          Expanded(child: _textField(_upperController, '最大值', digits: true)),
-        ],
+  bool get _canPreview => _conditions.isNotEmpty &&
+      _conditions.every(
+        (condition) =>
+            condition.field.kind != FilterFieldKind.choice &&
+            condition.field.kind != FilterFieldKind.toggle &&
+            condition.op != FilterOp.between,
       );
-    }
-    return _textField(
-      _valueController,
-      switch (_field.kind) {
-        FilterFieldKind.number => switch (_field) {
-          FilterField.level => '0 到 6',
-          FilterField.uidLength => '例如：9',
-          _ => '例如：12345',
-        },
-        _ => _op == FilterOp.matches || _op == FilterOp.notMatches
-            ? r'例如：剧透.+(第\d+集)?'
-            : '要匹配的内容',
-      },
-      digits: _isDigits,
-    );
-  }
-
-  /// 有些依据在某些范围根本取不到数据，写清楚比让人猜强。
-  Widget _hint() {
-    final missing = FilterField.values
-        .where((field) => _targets.any((target) => !field.availableFor(target)))
-        .map((field) => field.label)
-        .join('、');
-    if (missing.isEmpty) return const SizedBox.shrink();
-    return _note(
-      '「$missing」不是当前勾选范围都能取到的依据，所以选不到；'
-      '想用它就把范围改成评论或动态',
-    );
-  }
-
-  bool get _canPreview => _isText || (_isDigits && _op != FilterOp.between);
 
   Widget _preview(ThemeData theme) {
     final sample = _sampleController.text.trim();
@@ -427,20 +297,40 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
     );
   }
 
+  Widget _hint(ThemeData theme) {
+    final missing = FilterField.values
+        .where((field) => field.userVisible)
+        .where((field) => _targets.any((target) => !field.availableFor(target)))
+        .toList(growable: false);
+    if (missing.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final field in missing)
+          _note(
+            '「${field.label}」只能在 '
+            '${kFilterScopes.where(field.availableFor).map((target) => target.label).join('、')} '
+            '使用',
+            theme.colorScheme.outline,
+          ),
+      ],
+    );
+  }
+
   Widget _pickerRow(String label, String value, VoidCallback onTap) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(child: _label(label)),
-          Flexible(
-            child: TextButton(
-              onPressed: onTap,
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            Expanded(child: _label(label)),
+            Flexible(
               child: Text(value, overflow: TextOverflow.ellipsis),
             ),
-          ),
-          const Icon(Icons.arrow_drop_down, size: 18),
-        ],
+            const Icon(Icons.arrow_drop_down, size: 18),
+          ],
+        ),
       ),
     );
   }
@@ -469,6 +359,419 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
     padding: const EdgeInsets.only(bottom: 4, top: 10),
     child: Text(text, style: const TextStyle(fontSize: 13)),
   );
+
+  Widget _note(String text, [Color? color]) => Padding(
+    padding: const EdgeInsets.only(top: 6),
+    child: Text(
+      text,
+      style: TextStyle(fontSize: 13, color: color ?? Colors.grey),
+    ),
+  );
+}
+
+class _ConditionEditorDialog extends StatefulWidget {
+  final FilterCondition initial;
+  final List<FilterField> availableFields;
+
+  const _ConditionEditorDialog({
+    required this.initial,
+    required this.availableFields,
+  });
+
+  @override
+  State<_ConditionEditorDialog> createState() => _ConditionEditorDialogState();
+}
+
+class _ConditionEditorDialogState extends State<_ConditionEditorDialog> {
+  late FilterField _field;
+  late FilterOp _op;
+  late bool _caseSensitive;
+  late bool _matchOrig;
+  late List<String> _options;
+  final _valueController = TextEditingController();
+  final _upperController = TextEditingController();
+
+  FilterCondition get _condition => FilterCondition(
+    field: _field,
+    op: _op,
+    values: _values,
+    caseSensitive: _caseSensitive,
+    matchOrig: _matchOrig,
+  );
+
+  List<String> get _values => switch (_field.kind) {
+    FilterFieldKind.choice ||
+    FilterFieldKind.toggle ||
+    FilterFieldKind.list => _options,
+    _ => _op == FilterOp.between
+        ? [_valueController.text.trim(), _upperController.text.trim()]
+        : [_valueController.text.trim()],
+  };
+
+  String? get _problem => _condition.problem();
+
+  @override
+  void initState() {
+    super.initState();
+    final condition = widget.initial;
+    _field = condition.field;
+    _op = condition.op;
+    _caseSensitive = condition.caseSensitive;
+    _matchOrig = condition.matchOrig;
+    _options = switch (_field.kind) {
+      FilterFieldKind.choice ||
+      FilterFieldKind.toggle ||
+      FilterFieldKind.list => [...condition.values],
+      _ => <String>[],
+    };
+    if (_op == FilterOp.between && condition.values.length > 1) {
+      _valueController.text = condition.values.first;
+      _upperController.text = condition.values[1];
+    } else if (_field.kind != FilterFieldKind.choice &&
+        _field.kind != FilterFieldKind.toggle &&
+        _field.kind != FilterFieldKind.list) {
+      _valueController.text = condition.values.isNotEmpty
+          ? condition.values.first
+          : '';
+    }
+    _valueController.addListener(_onChanged);
+    _upperController.addListener(_onChanged);
+  }
+
+  void _onChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _valueController.dispose();
+    _upperController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickField() async {
+    final fields = [...widget.availableFields];
+    if (!fields.contains(_field)) fields.insert(0, _field);
+    final field = await showDialog<FilterField>(
+      context: context,
+      builder: (context) => SelectDialog<FilterField>(
+        title: '隐藏依据',
+        value: _field,
+        values: [for (final item in fields) (item, item.label)],
+      ),
+    );
+    if (field == null) return;
+    setState(() {
+      _field = field;
+      _op = allowedOps(field).first;
+      _caseSensitive = false;
+      _matchOrig = field == FilterField.dynText;
+      _options = switch (field.kind) {
+        FilterFieldKind.toggle => const ['1'],
+        FilterFieldKind.choice => [FilterField.optionsFor(field).first.$1],
+        _ => <String>[],
+      };
+      _valueController.clear();
+      _upperController.clear();
+    });
+  }
+
+  Future<void> _pickOp() async {
+    final op = await showDialog<FilterOp>(
+      context: context,
+      builder: (context) => SelectDialog<FilterOp>(
+        title: '怎么算命中',
+        value: _op,
+        values: [
+          for (final item in allowedOps(_field)) (item, item.label),
+        ],
+      ),
+    );
+    if (op == null) return;
+    setState(() {
+      _op = op;
+      if (op != FilterOp.between) _upperController.clear();
+    });
+  }
+
+  Future<void> _pickOptions() async {
+    final options = FilterField.optionsFor(_field);
+    if (options.isEmpty) return;
+    final selected = await showDialog<List<String>>(
+      context: context,
+      builder: (context) => _OptionDialog(
+        title: _field.label,
+        options: options,
+        selected: _options,
+        single: _field.kind == FilterFieldKind.toggle,
+      ),
+    );
+    if (selected != null) setState(() => _options = selected);
+  }
+
+  Future<void> _pickUidSet() async {
+    final selected = await showDialog<List<String>>(
+      context: context,
+      builder: (_) => _UidSetDialog(selected: _options),
+    );
+    if (selected != null) setState(() => _options = selected);
+  }
+
+  String get _valueLabel {
+    if (_field.kind == FilterFieldKind.choice ||
+        _field.kind == FilterFieldKind.toggle) {
+      if (_options.isEmpty) return '还没选';
+      return _options
+          .map((value) => FilterField.optionLabel(_field, value))
+          .join('、');
+    }
+    if (_field.kind == FilterFieldKind.list) {
+      return _options.isEmpty ? '还没添加 UID' : '已添加 ${_options.length} 个';
+    }
+    if (_op == FilterOp.between) {
+      final lower = _valueController.text.trim();
+      final upper = _upperController.text.trim();
+      return lower.isEmpty || upper.isEmpty ? '还没填' : '$lower ~ $upper';
+    }
+    final value = _valueController.text.trim();
+    return value.isEmpty ? '还没填' : value;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final problem = _problem;
+    return AlertDialog(
+      clipBehavior: Clip.hardEdge,
+      constraints: const BoxConstraints.tightFor(width: 390),
+      title: const Text('条件'),
+      content: Material(
+        type: MaterialType.transparency,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _pickerRow('隐藏依据', _field.label, _pickField),
+              if (allowedOps(_field).length > 1)
+                _pickerRow('条件', _op.label, _pickOp),
+              const SizedBox(height: 8),
+              _valueEditor(theme),
+              if (_field.kind == FilterFieldKind.text) ...[
+                SwitchListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('区分大小写', style: theme.textTheme.bodyMedium),
+                  value: _caseSensitive,
+                  onChanged: (value) => setState(() => _caseSensitive = value),
+                ),
+              ],
+              if (_field == FilterField.dynText) ...[
+                SwitchListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('同时匹配转发原文', style: theme.textTheme.bodyMedium),
+                  value: _matchOrig,
+                  onChanged: (value) => setState(() => _matchOrig = value),
+                ),
+              ],
+              if (problem != null && _valueLabel != '还没填')
+                _note(problem, theme.colorScheme.error),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text('取消', style: TextStyle(color: theme.colorScheme.outline)),
+        ),
+        FilledButton(
+          onPressed: problem == null
+              ? () => Navigator.of(context).pop(_condition)
+              : null,
+          child: const Text('确定'),
+        ),
+      ],
+    );
+  }
+
+  Widget _valueEditor(ThemeData theme) {
+    if (_field.kind == FilterFieldKind.choice ||
+        _field.kind == FilterFieldKind.toggle) {
+      return _pickerRow('要求', _valueLabel, _pickOptions);
+    }
+    if (_field.kind == FilterFieldKind.list) {
+      return _pickerRow('UID 列表', _valueLabel, _pickUidSet);
+    }
+    if (_op == FilterOp.between) {
+      return Row(
+        children: [
+          Expanded(child: _textField(_valueController, '最小值', digits: true)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Text('~', style: theme.textTheme.bodyMedium),
+          ),
+          Expanded(child: _textField(_upperController, '最大值', digits: true)),
+        ],
+      );
+    }
+    return _textField(
+      _valueController,
+      switch (_field) {
+        FilterField.level => '0 到 6',
+        FilterField.uidLength => '例如：9',
+        FilterField.uid || FilterField.itemId => '例如：12345',
+        _ => _op == FilterOp.matches || _op == FilterOp.notMatches
+            ? r'例如：剧透.+(第\d+集)?'
+            : '要匹配的内容',
+      },
+      digits: _field.kind == FilterFieldKind.number,
+    );
+  }
+
+  Widget _pickerRow(String label, String value, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(label, style: const TextStyle(fontSize: 13)),
+            ),
+            Flexible(
+              child: Text(value, overflow: TextOverflow.ellipsis),
+            ),
+            const Icon(Icons.arrow_drop_down, size: 18),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _textField(
+    TextEditingController controller,
+    String hint, {
+    bool digits = false,
+  }) {
+    return TextField(
+      controller: controller,
+      inputFormatters: digits
+          ? [FilteringTextInputFormatter.digitsOnly]
+          : null,
+      keyboardType: digits ? TextInputType.number : null,
+      style: const TextStyle(fontSize: 14),
+      decoration: InputDecoration(
+        hintText: hint,
+        isDense: true,
+        border: const OutlineInputBorder(),
+      ),
+    );
+  }
+
+  Widget _note(String text, [Color? color]) => Padding(
+    padding: const EdgeInsets.only(top: 6),
+    child: Text(
+      text,
+      style: TextStyle(fontSize: 13, color: color ?? Colors.grey),
+    ),
+  );
+}
+
+class _UidSetDialog extends StatefulWidget {
+  final List<String> selected;
+
+  const _UidSetDialog({required this.selected});
+
+  @override
+  State<_UidSetDialog> createState() => _UidSetDialogState();
+}
+
+class _UidSetDialogState extends State<_UidSetDialog> {
+  late final Set<String> _selected = {...widget.selected};
+  final _input = TextEditingController();
+
+  void _add() {
+    final uid = int.tryParse(_input.text.trim());
+    if (uid == null || uid <= 0) {
+      SmartDialog.showToast('请输入正整数 UID');
+      return;
+    }
+    setState(() => _selected.add('$uid'));
+    _input.clear();
+  }
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AlertDialog(
+      title: const Text('UID 集合'),
+      content: Material(
+        type: MaterialType.transparency,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _input,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _add(),
+                      decoration: const InputDecoration(
+                        labelText: 'UID',
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(onPressed: _add, child: const Text('添加')),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (_selected.isEmpty)
+                _note('还没有 UID，输入一个后点「添加」', theme.colorScheme.outline),
+              for (final uid in _selected)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(uid),
+                  trailing: IconButton(
+                    tooltip: '删除 $uid',
+                    onPressed: () => setState(() => _selected.remove(uid)),
+                    icon: const Icon(Icons.close, size: 18),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text('取消', style: TextStyle(color: theme.colorScheme.outline)),
+        ),
+        FilledButton(
+          onPressed: _selected.isEmpty
+              ? null
+              : () => Navigator.of(context).pop(_selected.toList()),
+          child: const Text('确定'),
+        ),
+      ],
+    );
+  }
 
   Widget _note(String text, [Color? color]) => Padding(
     padding: const EdgeInsets.only(top: 6),

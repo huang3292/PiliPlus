@@ -1,5 +1,3 @@
-import 'package:PiliPlus/utils/filter/filter_engine.dart';
-
 abstract class BaseSimpleVideoItemModel {
   late String title;
   String? bvid;
@@ -16,9 +14,8 @@ abstract class BaseVideoItemModel extends BaseSimpleVideoItemModel {
   int? pubdate;
   bool isFollowed = false;
 
-  /// 命中隐藏规则时的结论，为空表示正常显示。条目照常留在列表里，
-  /// 由卡片渲染成占位卡，所以计数、分页都不受影响。
-  FilterDecision? hiddenBy;
+  /// 解析列表时拿到的分区名，规则变化后卡片重算隐藏结论要用。
+  String? filterZone;
 }
 
 abstract class BaseOwner {

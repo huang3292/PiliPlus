@@ -47,6 +47,7 @@ import 'package:PiliPlus/utils/feed_back.dart';
 import 'package:PiliPlus/utils/filter/filter_engine.dart';
 import 'package:PiliPlus/utils/filter/filter_marks.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
+import 'package:PiliPlus/utils/filter/filter_store.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
@@ -469,6 +470,13 @@ class ReplyItemGrpc extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: FilterStore.revision,
+      builder: (context, _, __) => _buildReply(context),
+    );
+  }
+
+  Widget _buildReply(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
     if (reason != null) {
       return _buildPlaceholder(context, colorScheme);
@@ -533,6 +541,12 @@ class ReplyItemGrpc extends StatelessWidget {
               textStyle: _getActionStyle(colorScheme),
               onPressed: toggleCollapse,
             ),
+            if (replyLevel == 0)
+              _replyTextButton(
+                label: '更多',
+                textStyle: _getActionStyle(colorScheme),
+                onPressed: () => _showMore(context),
+              ),
           ],
         ),
       ),
@@ -1480,7 +1494,7 @@ class ReplyItemGrpc extends StatelessWidget {
               uid: item.mid.toInt(),
               nickname: item.member.name,
               presets: {FilterTarget.reply},
-              onBlocked: onDelete,
+              itemId: item.id.toInt(),
             );
           },
           minLeadingWidth: 0,

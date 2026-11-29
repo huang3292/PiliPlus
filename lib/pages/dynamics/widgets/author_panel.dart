@@ -384,7 +384,7 @@ class AuthorPanel extends StatelessWidget {
                     uid: moduleAuthor.mid!,
                     nickname: moduleAuthor.name,
                     presets: const {FilterTarget.dyn},
-                    onBlocked: onBlock,
+                    itemId: int.tryParse(item.idStr),
                   );
                 },
                 minLeadingWidth: 0,
