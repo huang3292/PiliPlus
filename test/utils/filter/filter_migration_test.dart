@@ -80,10 +80,14 @@ void main() {
         oldRule(field: 'level', match: 'lessThan', value: '3'),
         oldRule(id: 2, field: 'uidLength', match: 'atLeast', value: '6'),
         oldRule(id: 3, field: 'vip', value: '1'),
+        oldRule(id: 4, field: 'uid', match: 'lessThan', value: '100'),
+        oldRule(id: 5, field: 'uid', match: 'atLeast', value: '1000'),
       ]);
       expect(config.rules[0].summary, '用户等级 小于 3');
       expect(config.rules[1].summary, 'UID 位数 大于等于 6');
       expect(config.rules[2].summary, '有效大会员 等于 是');
+      expect(config.rules[3].summary, 'UID 小于 100');
+      expect(config.rules[4].summary, 'UID 大于等于 1000');
       expect(config.rules.every((rule) => rule.problem() == null), isTrue);
     });
 
@@ -153,6 +157,24 @@ void main() {
       expect(config.rules, isEmpty);
       expect(config.exempts, isEmpty);
       expect(config.warnings, isNotEmpty);
+    });
+
+    test('旧 UID 正则迁成 UID 正则字段，不静默丢掉', () {
+      final config = migrate([
+        oldRule(field: 'uid', match: 'regex', value: '^123'),
+      ]);
+      expect(config.rules.single.conditions.single.field, FilterField.uidPattern);
+      expect(config.rules.single.conditions.single.op, FilterOp.matches);
+    });
+
+    test('多范围展开和后续规则不会产生重复 ID', () {
+      final config = migrate([
+        oldRule(id: 5, targets: const ['reply', 'video', 'dyn'], value: 'x'),
+        oldRule(id: 6, targets: const ['reply'], field: 'nickname', value: 'y'),
+      ]);
+      final ids = config.rules.map((rule) => rule.id).toList();
+      expect(ids, hasLength(4));
+      expect(ids.toSet(), hasLength(4));
     });
 
     test('搬完的规则能直接跑起来', () {

@@ -92,6 +92,11 @@ enum FilterField {
     FilterFieldKind.number,
     {FilterTarget.reply, FilterTarget.video, FilterTarget.dyn},
   ),
+  uidPattern(
+    'UID 正则',
+    FilterFieldKind.text,
+    {FilterTarget.reply, FilterTarget.video, FilterTarget.dyn},
+  ),
   uidSet(
     'UID 集合',
     FilterFieldKind.list,
@@ -345,7 +350,8 @@ class FilterCondition {
     final op = FilterOp.parse(json['op']);
     final raw = json['values'];
     if (field == null || op == null || raw is! List) return null;
-    final values = raw.whereType<String>().toList(growable: false);
+    if (raw.any((value) => value is! String)) return null;
+    final values = List<String>.from(raw, growable: false);
     final condition = FilterCondition(
       field: field,
       op: op,
@@ -424,6 +430,21 @@ class FilterRule {
   /// 这条规则是否可能盯着某个 UID，用于例外冲突提示。
   bool targetsUid(int uid) {
     for (final condition in conditions) {
+      if (condition.field == FilterField.uidPattern && condition.values.isNotEmpty) {
+        try {
+          final matched = RegExp(
+            condition.values.first,
+            caseSensitive: condition.caseSensitive,
+          ).hasMatch('$uid');
+          if ((condition.op == FilterOp.matches && matched) ||
+              (condition.op == FilterOp.notMatches && !matched)) {
+            return true;
+          }
+        } on FormatException {
+          // 坏正则已在保存/导入阶段拦截，这里只做保守提示。
+        }
+        continue;
+      }
       if (condition.field == FilterField.uidSet) {
         final listed = condition.values.any(
           (value) => int.tryParse(value) == uid,
@@ -513,13 +534,15 @@ class FilterRule {
   }
 
   static List<FilterCondition>? _conditions(Object? raw) {
-    if (raw is! List) return null;
-    final conditions = raw
-        .whereType<Map>()
-        .map(FilterCondition.fromJson)
-        .whereType<FilterCondition>()
-        .toList(growable: false);
-    return conditions.isEmpty ? null : conditions;
+    if (raw is! List || raw.isEmpty) return null;
+    final conditions = <FilterCondition>[];
+    for (final entry in raw) {
+      if (entry is! Map) return null;
+      final condition = FilterCondition.fromJson(entry);
+      if (condition == null) return null;
+      conditions.add(condition);
+    }
+    return conditions;
   }
 }
 

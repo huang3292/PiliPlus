@@ -476,6 +476,7 @@ class ReplyItemGrpc extends StatelessWidget {
   }
 
   Widget _buildReply(BuildContext context) {
+    FilterJudge.ensureAccount();
     final colorScheme = ColorScheme.of(context);
     if (reason != null) {
       return _buildPlaceholder(context, colorScheme);
@@ -499,12 +500,14 @@ class ReplyItemGrpc extends StatelessWidget {
   ) {
     if (decision.action == FilterAction.placeholder) {
       return HiddenOverlay(
+        key: ValueKey(replyItem.id),
         label: '已隐藏的评论',
         decision: decision,
         child: _buildCommon(context, colorScheme),
       );
     }
     return _HiddenReply(
+      key: ValueKey(replyItem.id),
       decision: decision,
       depth: depth,
       needDivider: needDivider,
@@ -1008,6 +1011,7 @@ class ReplyItemGrpc extends StatelessWidget {
     );
     if (!hidden.isHidden) return content;
     return _HiddenReply(
+      key: ValueKey(childReply.id),
       decision: hidden,
       depth: depth + 1,
       needDivider: false,
@@ -1578,6 +1582,7 @@ class _HiddenReply extends StatefulWidget {
   final Widget Function() content;
 
   const _HiddenReply({
+    super.key,
     required this.decision,
     required this.depth,
     required this.needDivider,

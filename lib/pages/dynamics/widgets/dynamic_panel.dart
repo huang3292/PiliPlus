@@ -135,11 +135,13 @@ class DynamicPanel extends StatelessWidget {
     if (decision.isHidden) {
       child = decision.action == FilterAction.collapse
           ? HiddenCollapse(
+              key: ValueKey(item.idStr),
               label: '已隐藏动态',
               decision: decision,
               child: child,
             )
           : HiddenOverlay(
+              key: ValueKey(item.idStr),
               label: '已隐藏动态',
               decision: decision,
               child: child,

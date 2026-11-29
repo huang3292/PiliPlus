@@ -49,13 +49,19 @@ abstract final class FilterStore {
   static List<String> get notes => _config.warnings;
 
   static Future<void> load() async {
-    _config = await _migrate();
+    try {
+      _config = await _migrate();
+    } on Object {
+      _config = FilterConfig(
+        warnings: const ['隐藏规则加载失败，已保留原始数据并按空规则启动'],
+      );
+    }
     _refresh();
   }
 
   static Future<void> save(FilterConfig config) async {
-    _config = config;
     await GStorage.setting.put(SettingBoxKey.filterRules, jsonEncode(config));
+    _config = config;
     _refresh();
   }
 
@@ -70,8 +76,19 @@ abstract final class FilterStore {
     final raw = GStorage.setting.get(SettingBoxKey.filterRules, defaultValue: '');
     var config = FilterConfig.empty;
     var changed = false;
+    var persistAllowed = true;
+    Future<void> backup(
+      String key,
+      Object? value, {
+      bool overwrite = false,
+    }) async {
+      if (!await _backup(key, value, overwrite: overwrite)) {
+        persistAllowed = false;
+      }
+    }
+
     if (raw is! String) {
-      await GStorage.setting.put(SettingBoxKey.filterRulesBackup, raw);
+      await backup(SettingBoxKey.filterRulesBackup, raw, overwrite: true);
       config = FilterConfig(
         warnings: const ['保存下来的规则格式损坏，已备份后按空规则处理'],
       );
@@ -80,7 +97,7 @@ abstract final class FilterStore {
       try {
         final decoded = _tryJson(raw);
         if (decoded is! Map) {
-          await GStorage.setting.put(SettingBoxKey.filterRulesBackup, raw);
+          await backup(SettingBoxKey.filterRulesBackup, raw, overwrite: true);
           config = FilterConfig(
             warnings: const ['保存下来的规则读不出来，已备份成原始内容后按空规则处理'],
           );
@@ -90,7 +107,7 @@ abstract final class FilterStore {
               ? decoded['version'] as int
               : 1;
           if (version < FilterConfig.currentVersion) {
-            await GStorage.setting.put(SettingBoxKey.filterRulesBackup, raw);
+            await backup(SettingBoxKey.filterRulesBackup, raw, overwrite: true);
             config = FilterMigration.v1(decoded) ??
                 FilterConfig(
                   warnings: const ['旧规则迁移失败，原始内容已备份，按空规则处理'],
@@ -98,10 +115,13 @@ abstract final class FilterStore {
             changed = true;
           } else {
             config = FilterConfig.fromJson(decoded);
+            if (config.warnings.isNotEmpty) {
+              await backup(SettingBoxKey.filterRulesBackup, raw, overwrite: true);
+            }
           }
         }
       } on Object {
-        await GStorage.setting.put(SettingBoxKey.filterRulesBackup, raw);
+        await backup(SettingBoxKey.filterRulesBackup, raw, overwrite: true);
         config = FilterConfig(
           warnings: const ['保存下来的规则解析失败，已备份成原始内容后按空规则处理'],
         );
@@ -117,23 +137,54 @@ abstract final class FilterStore {
     };
     final legacy = FilterMigration.mergeLegacy(config, legacyValues);
     if (legacy.changed && legacyValues.values.any((value) => value.isNotEmpty)) {
-      final backup = GStorage.setting.get(
+      await backup(
         SettingBoxKey.filterRulesLegacyBackup,
-        defaultValue: '',
+        jsonEncode(legacyValues),
       );
-      if (backup is! String || backup.isEmpty) {
-        await GStorage.setting.put(
-          SettingBoxKey.filterRulesLegacyBackup,
-          jsonEncode(legacyValues),
-        );
-      }
     }
     config = legacy.config;
     changed = changed || legacy.changed;
-    if (changed) {
-      await GStorage.setting.put(SettingBoxKey.filterRules, jsonEncode(config));
+    if (!persistAllowed) {
+      config = config.copyWith(
+        warnings: [
+          ...config.warnings,
+          '设置备份失败，原始数据未覆盖；本次迁移只在内存生效',
+        ],
+      );
+    } else if (changed &&
+        !await _tryPut(SettingBoxKey.filterRules, jsonEncode(config))) {
+      config = config.copyWith(
+        warnings: [...config.warnings, '设置写入失败，本次迁移只在内存生效'],
+      );
     }
     return config;
+  }
+
+  static Future<bool> _tryPut(String key, Object? value) async {
+    try {
+      await GStorage.setting.put(key, value);
+      return true;
+    } on Object {
+      return false;
+    }
+  }
+
+  static Future<bool> _backup(
+    String key,
+    Object? value, {
+    required bool overwrite,
+  }) async {
+    try {
+      final existing = GStorage.setting.get(key, defaultValue: '');
+      if (!overwrite) {
+        if (existing is String && existing.isNotEmpty) return true;
+        if (existing != null && existing is! String) return false;
+      }
+      await GStorage.setting.put(key, value);
+      return true;
+    } on Object {
+      return false;
+    }
   }
 
   static int nextId([List<FilterRule>? rules]) {
@@ -397,17 +448,20 @@ abstract final class FilterStore {
   static Future<void> addOfficialBlacklists(
     Map<int, String> entries, {
     int? accountMid,
+    bool replace = false,
   }) async {
-    final merged = [..._config.officialBlacklist];
+    final account = accountMid ?? _config.officialAccountMid;
+    final reset = replace ||
+        (accountMid != null && accountMid != _config.officialAccountMid);
+    final merged = reset ? <FilterExempt>[] : [..._config.officialBlacklist];
     final known = merged.map((entry) => entry.uid).toSet();
-    var changed = false;
+    var changed = reset;
     var id = nextId();
     for (final entry in entries.entries) {
       if (entry.key <= 0 || !known.add(entry.key)) continue;
       merged.add(FilterExempt(id: id++, uid: entry.key, name: entry.value));
       changed = true;
     }
-    final account = accountMid ?? _config.officialAccountMid;
     if (!changed && account == _config.officialAccountMid) return;
     await save(
       _config.copyWith(

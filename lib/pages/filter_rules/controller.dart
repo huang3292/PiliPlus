@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:PiliPlus/pages/filter_rules/conflict.dart';
+import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/filter/filter_store.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -76,15 +77,19 @@ class FilterRulesController extends GetxController {
   /// 导入 JSON 文件：同一条规则不重复添加，换账号登录时可以直接合并。
   Future<void> importConfig(BuildContext context, Map json) async {
     final incoming = FilterConfig.fromJson(json);
+    final officialOwnerMatches = incoming.officialAccountMid == Accounts.main.mid;
+    final incomingOfficial = officialOwnerMatches
+        ? incoming.officialBlacklist
+        : const <FilterExempt>[];
     if (incoming.rules.isEmpty &&
         incoming.exempts.isEmpty &&
-        incoming.officialBlacklist.isEmpty) {
-      throw Exception('文件里没有可用的规则');
+        incomingOfficial.isEmpty) {
+      throw Exception('文件里没有可用于当前账号的规则');
     }
     final conflicts = FilterStore.config.exempts.where(
       (entry) =>
           incoming.rules.any((rule) => rule.targetsUid(entry.uid)) ||
-          incoming.officialBlacklist.any((item) => item.uid == entry.uid),
+          incomingOfficial.any((item) => item.uid == entry.uid),
     );
     if (!await confirmExemptConflicts(context, conflicts, action: '导入这些隐藏规则')) {
       return;
@@ -119,7 +124,7 @@ class FilterRulesController extends GetxController {
     }
     final mergedOfficial = [...FilterStore.config.officialBlacklist];
     final knownOfficial = mergedOfficial.map((entry) => entry.uid).toSet();
-    for (final entry in incoming.officialBlacklist) {
+    for (final entry in incomingOfficial) {
       if (knownOfficial.add(entry.uid)) {
         mergedOfficial.add(
           FilterExempt(id: id++, uid: entry.uid, name: entry.name),
@@ -136,13 +141,16 @@ class FilterRulesController extends GetxController {
         rules: merged,
         exempts: mergedExempts,
         officialBlacklist: mergedOfficial,
-        officialAccountMid:
-            FilterStore.config.officialAccountMid ?? incoming.officialAccountMid,
+        officialAccountMid: incomingOfficial.isEmpty
+            ? FilterStore.config.officialAccountMid
+            : Accounts.main.mid,
         display: display,
         legacySnapshot: FilterStore.config.legacySnapshot,
         warnings: [
           ...FilterStore.config.warnings,
           ...incoming.warnings,
+          if (incoming.officialBlacklist.isNotEmpty && !officialOwnerMatches)
+            '文件里的官方黑名单属于其他账号，已跳过',
           if (incoming.display.isNotEmpty) '导入文件里的显示方式只补了没设置过的范围',
         ],
       ),

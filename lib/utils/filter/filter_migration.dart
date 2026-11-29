@@ -122,10 +122,24 @@ abstract final class FilterMigration {
 
     final warnings = <String>[];
     final rules = <FilterRule>[];
+    final usedIds = <int>{};
     var nextId = 1;
     for (final raw in rawRules.whereType<Map>()) {
-      final id = raw['id'] is int ? raw['id'] as int : nextId;
-      nextId = id > nextId ? id + 1 : nextId;
+      final id = raw['id'];
+      if (id is int && id >= nextId) nextId = id + 1;
+    }
+    int allocateId([int? preferred]) {
+      if (preferred != null && preferred > 0 && usedIds.add(preferred)) {
+        return preferred;
+      }
+      while (!usedIds.add(nextId)) {
+        nextId++;
+      }
+      return nextId++;
+    }
+
+    for (final raw in rawRules.whereType<Map>()) {
+      final preferredId = raw['id'] is int ? raw['id'] as int : null;
       final rawTargets = raw['targets'];
       final targets = rawTargets is List
           ? rawTargets
@@ -168,7 +182,7 @@ abstract final class FilterMigration {
           }
           rules.add(
             FilterRule(
-              id: targets.length == 1 ? id : nextId++,
+              id: allocateId(preferredId),
               enabled: raw['on'] != false,
               targets: {target},
               source: FilterSource.manual,
@@ -199,7 +213,7 @@ abstract final class FilterMigration {
         }
         rules.add(
           FilterRule(
-            id: id,
+            id: allocateId(preferredId),
             enabled: raw['on'] != false,
             targets: supported,
             source: FilterSource.manual,
@@ -218,7 +232,6 @@ abstract final class FilterMigration {
     }
 
     final exempts = <FilterExempt>[];
-    var nextExemptId = 1;
     final rawExempts = json['exempts'];
     for (final raw in (rawExempts is List ? rawExempts : const []).whereType<Map>()) {
       final field = raw['field'];
@@ -229,7 +242,7 @@ abstract final class FilterMigration {
           warnings.add('例外名单里有一个 UID 读不出来，已跳过');
         } else {
           exempts.add(
-            FilterExempt(id: nextExemptId++, uid: uid),
+            FilterExempt(id: allocateId(), uid: uid),
           );
         }
       } else {
@@ -283,12 +296,32 @@ abstract final class FilterMigration {
           caseSensitive: caseSensitive,
         );
       case 'uid':
-        return FilterCondition(
-          field: FilterField.uid,
-          op: op == FilterOp.matches ? FilterOp.matches : FilterOp.equals,
-          values: [value],
-          caseSensitive: caseSensitive,
-        );
+        final numeric = op == FilterOp.equals ||
+            op == FilterOp.lt ||
+            op == FilterOp.lte ||
+            op == FilterOp.gt ||
+            op == FilterOp.gte;
+        if (numeric) {
+          final number = int.tryParse(value.trim());
+          if (number == null) return null;
+          return FilterCondition(
+            field: FilterField.uid,
+            op: op,
+            values: [number.toString()],
+          );
+        }
+        if (op == FilterOp.contains ||
+            op == FilterOp.startsWith ||
+            op == FilterOp.endsWith ||
+            op == FilterOp.matches) {
+          return FilterCondition(
+            field: FilterField.uidPattern,
+            op: op,
+            values: [value],
+            caseSensitive: caseSensitive,
+          );
+        }
+        return null;
       case 'uidLength':
       case 'level':
         final number = int.tryParse(value.trim());

@@ -276,13 +276,20 @@ class VideoPopupMenu extends StatelessWidget {
                 _VideoCustomAction(
                   '隐藏（本地）：${videoItem.owner.name}',
                   const Icon(Icons.block_outlined, size: 16),
-                  () => showBlockUserDialog(
-                    context,
-                    uid: videoItem.owner.mid!,
-                    nickname: videoItem.owner.name!,
-                    presets: const {FilterTarget.video},
-                    itemId: _itemId,
-                  ),
+                  () {
+                    final mid = videoItem.owner.mid;
+                    if (mid == null || mid <= 0) {
+                      SmartDialog.showToast('该条目没有有效作者 UID，无法按用户隐藏');
+                      return;
+                    }
+                    showBlockUserDialog(
+                      context,
+                      uid: mid,
+                      nickname: videoItem.owner.name ?? '',
+                      presets: const {FilterTarget.video},
+                      itemId: _itemId,
+                    );
+                  },
                 ),
                 _VideoCustomAction(
                   "${MineController.anonymity.value ? '退出' : '进入'}无痕模式",

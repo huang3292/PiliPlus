@@ -88,6 +88,7 @@ class DynamicsDataModel {
         }
         items!.add(item);
       }
+      if (items!.isEmpty) loadNext = hasMore;
     }
 
     offset = json['offset'];

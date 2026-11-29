@@ -37,6 +37,8 @@ abstract final class DynamicsHttp {
     int? hostMid,
     String? offset,
     DynamicsTabType type = .all,
+    int emptyPageSkips = 0,
+    Set<String>? seenOffsets,
   }) async {
     Map<String, dynamic> data = {
       if (type == .up) 'host_mid': hostMid else 'type': type.name,
@@ -49,11 +51,20 @@ abstract final class DynamicsHttp {
       try {
         DynamicsDataModel data = DynamicsDataModel.fromJson(res.data['data']);
         if (data.loadNext == true) {
-          return await followDynamic(
-            type: type,
-            offset: data.offset,
-            hostMid: hostMid,
-          );
+          final nextOffset = data.offset;
+          final seen = seenOffsets ?? <String>{};
+          if (nextOffset != null &&
+              nextOffset.isNotEmpty &&
+              emptyPageSkips < 20 &&
+              seen.add(nextOffset)) {
+            return await followDynamic(
+              type: type,
+              offset: nextOffset,
+              hostMid: hostMid,
+              emptyPageSkips: emptyPageSkips + 1,
+              seenOffsets: seen,
+            );
+          }
         }
         return Success(data);
       } catch (e, s) {

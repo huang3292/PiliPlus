@@ -74,11 +74,13 @@ class FavVideoCardH extends StatelessWidget {
         if (!decision.isHidden) return _buildCard(context);
         return decision.action == FilterAction.collapse
             ? HiddenCollapse(
+                key: ValueKey(item.id),
                 label: '已隐藏收藏视频',
                 decision: decision,
                 child: _buildCard(context),
               )
             : HiddenOverlay(
+                key: ValueKey(item.id),
                 label: '已隐藏收藏视频',
                 decision: decision,
                 child: _buildCard(context),

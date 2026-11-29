@@ -50,11 +50,13 @@ class VideoCardH extends StatelessWidget {
         if (!decision.isHidden) return card(context);
         return decision.action == FilterAction.collapse
             ? HiddenCollapse(
+                key: ValueKey(videoItem.aid ?? videoItem.bvid),
                 label: '已隐藏视频',
                 decision: decision,
                 child: card(context),
               )
             : HiddenOverlay(
+                key: ValueKey(videoItem.aid ?? videoItem.bvid),
                 label: '已隐藏视频',
                 decision: decision,
                 child: card(context),

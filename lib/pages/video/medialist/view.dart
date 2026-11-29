@@ -205,11 +205,13 @@ class _MediaListPanelState extends State<MediaListPanel>
                   if (!decision.isHidden) return card;
                   return decision.action == FilterAction.collapse
                       ? HiddenCollapse(
+                          key: ValueKey(item.aid),
                           label: '已隐藏收藏视频',
                           decision: decision,
                           child: card,
                         )
                       : HiddenOverlay(
+                          key: ValueKey(item.aid),
                           label: '已隐藏收藏视频',
                           decision: decision,
                           child: card,
