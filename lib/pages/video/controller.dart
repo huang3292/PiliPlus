@@ -517,6 +517,7 @@ class VideoDetailController extends GetxController
         loadPrevious: args['isContinuePlaying'] == true
             ? () => getMediaList(isLoadPrevious: true)
             : null,
+        filterFavorites: sourceType == SourceType.fav,
         onDelete:
             sourceType == SourceType.watchLater ||
                 (sourceType == SourceType.fav && args['isOwner'] == true)

@@ -13,6 +13,9 @@ abstract class BaseVideoItemModel extends BaseSimpleVideoItemModel {
   String? desc;
   int? pubdate;
   bool isFollowed = false;
+
+  /// 解析列表时拿到的分区名，规则变化后卡片重算隐藏结论要用。
+  String? filterZone;
 }
 
 abstract class BaseOwner {

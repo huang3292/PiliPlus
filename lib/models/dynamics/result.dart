@@ -1,12 +1,14 @@
 import 'dart:convert';
 
 import 'package:PiliPlus/common/widgets/pendant_avatar.dart';
-import 'package:PiliPlus/models/common/dynamic/dynamics_type.dart';
 import 'package:PiliPlus/models/dynamics/article_content_model.dart';
 import 'package:PiliPlus/models/model_avatar.dart';
 import 'package:PiliPlus/models/model_owner.dart';
 import 'package:PiliPlus/models_new/live/live_feed_index/watched_show.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
+import 'package:PiliPlus/utils/filter/filter_engine.dart';
+import 'package:PiliPlus/utils/filter/filter_judge.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/parse_bool.dart';
 import 'package:PiliPlus/utils/parse_int.dart';
 import 'package:PiliPlus/utils/parse_string.dart';
@@ -39,26 +41,37 @@ class DynamicsDataModel {
     return title ?? '';
   }
 
-  static RegExp banWordForDyn = RegExp(
-    Pref.banWordForDyn,
-    caseSensitive: false,
-  );
-  static bool enableFilter = banWordForDyn.pattern.isNotEmpty;
-
   static bool antiGoodsDyn = Pref.antiGoodsDyn;
 
+  /// 动态列表取得到的依据只有作者与正文（含转发的原文），其余字段留空，
+  /// 规则不能因为接口没给某个字段就判定命中。
+  static FilterDecision decisionFor(DynamicItemModel item) {
+    final author = item.modules.moduleAuthor;
+    final orig = item.orig;
+    final vip = author?.vip;
+    return FilterJudge.decide(
+      target: FilterTarget.dyn,
+      subject: FilterSubject(
+        uid: author?.mid,
+        nickname: author?.name,
+        dynId: int.tryParse(item.idStr),
+        dynText: _getMatchText(item),
+        dynOrigText: orig == null ? null : _getMatchText(orig),
+        officialType: author?.officialVerify?.type,
+        vipType: vip?.type,
+        vipStatus: vip == null ? null : vip.status,
+      ),
+    );
+  }
+
   DynamicsDataModel.fromJson(
-    Map<String, dynamic> json, {
-    DynamicsTabType type = DynamicsTabType.all,
-    Set<int>? tempBannedList,
-  }) {
+    Map<String, dynamic> json,
+  ) {
     hasMore = json['has_more'];
 
     List? list = json['items'] as List?;
     if (list != null && list.isNotEmpty) {
       items = <DynamicItemModel>[];
-      late final filterBan =
-          type != DynamicsTabType.up && tempBannedList?.isNotEmpty == true;
       for (final e in list) {
         DynamicItemModel item = DynamicItemModel.fromJson(e);
         if (antiGoodsDyn &&
@@ -68,26 +81,14 @@ class DynamicsDataModel {
                     'ADDITIONAL_TYPE_GOODS')) {
           continue;
         }
-        if (enableFilter) {
-          if (item.orig case final orig?) {
-            if (banWordForDyn.hasMatch(_getMatchText(orig))) {
-              continue;
-            }
-          }
-          if (banWordForDyn.hasMatch(_getMatchText(item))) {
-            continue;
-          }
-        }
-        if (filterBan &&
-            tempBannedList!.contains(item.modules.moduleAuthor?.mid)) {
-          continue;
+        final decision = decisionFor(item);
+        if (decision.isHidden) {
+          // 动作是「直接移除」才真的丢掉，其余保留下来由面板按当前规则渲染。
+          if (decision.shouldRemove) continue;
         }
         items!.add(item);
       }
-      // filtered all
-      if (items!.isEmpty) {
-        loadNext = hasMore;
-      }
+      if (items!.isEmpty) loadNext = hasMore;
     }
 
     offset = json['offset'];

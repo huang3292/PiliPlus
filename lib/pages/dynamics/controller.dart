@@ -20,8 +20,6 @@ class DynamicsController
     with GetSingleTickerProviderStateMixin, AccountMixin {
   late final TabController tabController;
 
-  final Set<int> tempBannedList = <int>{};
-
   String? _offset;
   late int _page = 1;
   late bool _isEnd = false;

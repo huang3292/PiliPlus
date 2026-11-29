@@ -4,7 +4,10 @@ import 'package:PiliPlus/grpc/bilibili/pagination.pb.dart';
 import 'package:PiliPlus/grpc/grpc_req.dart';
 import 'package:PiliPlus/grpc/url.dart';
 import 'package:PiliPlus/http/loading_state.dart';
-import 'package:PiliPlus/utils/global_data.dart';
+import 'package:PiliPlus/utils/filter/filter_engine.dart';
+import 'package:PiliPlus/utils/filter/filter_judge.dart';
+import 'package:PiliPlus/utils/filter/filter_marks.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:fixnum/fixnum.dart';
 
@@ -12,11 +15,6 @@ abstract final class ReplyGrpc {
   static bool antiGoodsReply = Pref.antiGoodsReply;
   static var blockAtOnlyReply = Pref.blockAtOnlyReply;
   static var blockReplyAtCount = Pref.blockReplyAtCount;
-  static RegExp replyRegExp = RegExp(
-    Pref.banWordForReply,
-    caseSensitive: false,
-  );
-  static bool enableFilter = replyRegExp.pattern.isNotEmpty;
 
   // static Future replyInfo({required int rpid}) {
   //   return _request(
@@ -96,12 +94,41 @@ abstract final class ReplyGrpc {
         reply.content.atNameToMid.length >= blockReplyAtCount!;
   }
 
-  static bool needRemoveGrpc(ReplyInfo reply) {
-    return GlobalData().blackMids.contains(reply.mid.toInt()) ||
-        _blockReplyAtCount(reply) ||
+  static FilterDecision decisionFor(ReplyInfo reply) {
+    final member = reply.member;
+    final mid = reply.mid.toInt();
+    final message = reply.content.message;
+    return FilterJudge.decide(
+      target: FilterTarget.reply,
+      subject: FilterSubject(
+        uid: mid > 0 ? mid : null,
+        nickname: member.name,
+        replyId: reply.id.toInt(),
+        replyContent: message,
+        level: member.hasLevel() ? member.level.toInt() : null,
+        officialType: member.hasOfficialVerifyType()
+            ? member.officialVerifyType.toInt()
+            : null,
+        vipType: member.hasVipType() ? member.vipType.toInt() : null,
+        vipStatus: member.hasVipStatus() ? member.vipStatus.toInt() : null,
+      ),
+    );
+  }
+
+  /// 命中隐藏时不删条目：结论按 rpid 记进 [FilterMarks]，评论 item 自己渲染
+  /// 成折叠条。返回 true 表示这条真的不进列表——用户把动作设成了「直接移除」，
+  /// 或者属于带货、@ 刷屏这类质量过滤（那些不是隐藏功能，不该占位）。
+  static bool hideOrRemove(ReplyInfo reply, {bool forceMark = false}) {
+    if (_blockReplyAtCount(reply) ||
         _blockAtOnlyReply(reply) ||
-        (antiGoodsReply && _needRemoveGoodGrpc(reply)) ||
-        (enableFilter && replyRegExp.hasMatch(reply.content.message));
+        (antiGoodsReply && _needRemoveGoodGrpc(reply))) {
+      return true;
+    }
+    final decision = decisionFor(reply);
+    if (!decision.isHidden) return false;
+    if (decision.shouldRemove && !forceMark) return true;
+    FilterMarks.put(FilterTarget.reply, reply.id.toString(), decision);
+    return false;
   }
 
   static Future<LoadingState<MainListReply>> mainList({
@@ -110,6 +137,8 @@ abstract final class ReplyGrpc {
     Int64? rpid,
     required Mode mode,
     required String? offset,
+    int emptyPageSkips = 0,
+    Set<String>? seenOffsets,
     // Int64? cursorNext,
   }) async {
     final res = await GrpcReq.request(
@@ -131,32 +160,38 @@ abstract final class ReplyGrpc {
       // keyword filter
       if (response.hasUpTop()) {
         final topReply = response.upTop;
-        if (needRemoveGrpc(topReply)) {
+        if (hideOrRemove(topReply)) {
           response.clearUpTop();
         } else {
-          topReply.replies.removeWhere(needRemoveGrpc);
+          topReply.replies.removeWhere(hideOrRemove);
         }
       }
 
       if (response.replies.isNotEmpty) {
         response.replies.removeWhere((item) {
-          final hasMatch = needRemoveGrpc(item);
-          if (!hasMatch && item.replies.isNotEmpty) {
-            item.replies.removeWhere(needRemoveGrpc);
+          final dropped = hideOrRemove(item);
+          if (item.replies.isNotEmpty) {
+            item.replies.removeWhere(hideOrRemove);
           }
-          return hasMatch;
+          return dropped;
         });
       }
 
       if (response.replies.isEmpty && !response.hasUpTop()) {
-        final offset = response.paginationReply.nextOffset;
-        if (offset.isNotEmpty && !response.cursor.isEnd) {
+        final nextOffset = response.paginationReply.nextOffset;
+        final seen = seenOffsets ?? <String>{};
+        if (nextOffset.isNotEmpty &&
+            !response.cursor.isEnd &&
+            emptyPageSkips < 20 &&
+            seen.add(nextOffset)) {
           return mainList(
             type: type,
             oid: oid,
             rpid: rpid,
             mode: mode,
-            offset: offset,
+            offset: nextOffset,
+            emptyPageSkips: emptyPageSkips + 1,
+            seenOffsets: seen,
           );
         }
       }
@@ -186,16 +221,19 @@ abstract final class ReplyGrpc {
       ),
       DetailListReply.fromBuffer,
     );
-    return res
-      ..dataOrNull?.root.replies.removeWhere(
+    if (res case Success(:final data)) {
+      hideOrRemove(data.root, forceMark: true);
+      data.root.replies.removeWhere(
         removed == null
-            ? needRemoveGrpc
+            ? hideOrRemove
             : (i) {
-                final flag = needRemoveGrpc(i);
+                final flag = hideOrRemove(i);
                 if (flag) removed[i.id] = i;
                 return flag;
               },
       );
+    }
+    return res;
   }
 
   static Future<LoadingState<FoldListResp>> foldList({
@@ -212,7 +250,7 @@ abstract final class ReplyGrpc {
       ),
       FoldListResp.fromBuffer,
     );
-    return res..dataOrNull?.replies.removeWhere(needRemoveGrpc);
+    return res..dataOrNull?.replies.removeWhere(hideOrRemove);
   }
 
   static Future<LoadingState<DialogListReply>> dialogList({
@@ -233,7 +271,7 @@ abstract final class ReplyGrpc {
       ),
       DialogListReply.fromBuffer,
     );
-    return res..dataOrNull?.replies.removeWhere(needRemoveGrpc);
+    return res..dataOrNull?.replies.removeWhere(hideOrRemove);
   }
 
   static Future<LoadingState<SearchItemReply>> searchItem({
