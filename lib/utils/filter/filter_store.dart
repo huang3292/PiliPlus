@@ -252,7 +252,9 @@ abstract final class FilterStore {
 
   static Future<void> removeOfficialBlacklist(int uid) async {
     final merged = [..._config.officialBlacklist];
-    if (!merged.removeWhere((entry) => entry.uid == uid)) return;
+    final before = merged.length;
+    merged.removeWhere((entry) => entry.uid == uid);
+    if (merged.length == before) return;
     await save(_config.copyWith(officialBlacklist: merged));
   }
 

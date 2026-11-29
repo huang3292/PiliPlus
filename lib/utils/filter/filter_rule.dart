@@ -239,8 +239,8 @@ class FilterCondition {
     }
     if (values.isEmpty) return '请填写要匹配的内容';
     if (op == FilterOp.matches || op == FilterOp.notMatches) {
-      if (values.first.length > maxPatternLength) {
-        return '正则表达式不能超过 $maxPatternLength 个字符';
+      if (values.first.length > FilterRule.maxPatternLength) {
+        return '正则表达式不能超过 ${FilterRule.maxPatternLength} 个字符';
       }
       if (!FilterRule.isValidPattern(values.first)) return '正则表达式写错了';
     }

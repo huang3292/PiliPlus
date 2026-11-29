@@ -263,6 +263,7 @@ class VideoPopupMenu extends StatelessWidget {
                       }
                     },
                   ),
+                ],
                 _VideoCustomAction(
                   '隐藏（本地）：${videoItem.owner.name}',
                   const Icon(Icons.block_outlined, size: 16),

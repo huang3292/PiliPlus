@@ -66,7 +66,7 @@ class BlackListController
     final res = await BlackHttp.blackList(pn: page);
     if (res case Success(:final response)) {
       await FilterStore.addOfficialBlacklists({
-        for (final item in response.list)
+        for (final item in response.list ?? const <BlackListItem>[])
           if (item.mid != null) item.mid!: item.uname ?? '',
       }, accountMid: Accounts.main.mid);
     }
