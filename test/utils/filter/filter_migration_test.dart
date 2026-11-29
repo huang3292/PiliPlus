@@ -142,6 +142,18 @@ void main() {
       expect(FilterMigration.v1({'rules': []})!.isEmpty, isTrue);
     });
 
+    test('旧数据里的容器类型坏了也不会抛', () {
+      final config = FilterMigration.v1({
+        'rules': [
+          {'targets': 'reply', 'field': 'content', 'match': 'contains', 'value': 'x'},
+        ],
+        'exempts': 'nope',
+      })!;
+      expect(config.rules, isEmpty);
+      expect(config.exempts, isEmpty);
+      expect(config.warnings, isNotEmpty);
+    });
+
     test('搬完的规则能直接跑起来', () {
       final config = migrate([oldRule(targets: const ['reply'], value: '剧透')]);
       final decision = FilterEngine(config).decide(

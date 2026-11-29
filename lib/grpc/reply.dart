@@ -99,23 +99,16 @@ abstract final class ReplyGrpc {
         reply.content.atNameToMid.length >= blockReplyAtCount!;
   }
 
-  /// 命中隐藏时不删条目：结论按 rpid 记进 [FilterMarks]，评论 item 自己渲染
-  /// 成折叠条。返回 true 表示这条真的不进列表——用户把动作设成了「直接移除」，
-  /// 或者属于带货、@ 刷屏这类质量过滤（那些不是隐藏功能，不该占位）。
-  static bool hideOrRemove(ReplyInfo reply) {
-    if (_blockReplyAtCount(reply) ||
-        _blockAtOnlyReply(reply) ||
-        (antiGoodsReply && _needRemoveGoodGrpc(reply))) {
-      return true;
-    }
+  static FilterDecision decisionFor(ReplyInfo reply) {
     final member = reply.member;
     final mid = reply.mid.toInt();
     final message = reply.content.message;
-    final decision = FilterJudge.decide(
+    return FilterJudge.decide(
       target: FilterTarget.reply,
       subject: FilterSubject(
         uid: mid > 0 ? mid : null,
         nickname: member.name,
+        replyId: reply.id.toInt(),
         replyContent: message,
         level: member.hasLevel() ? member.level.toInt() : null,
         officialType: member.hasOfficialVerifyType()
@@ -126,8 +119,20 @@ abstract final class ReplyGrpc {
       ),
       legacyHit: enableFilter && replyRegExp.hasMatch(message),
     );
+  }
+
+  /// 命中隐藏时不删条目：结论按 rpid 记进 [FilterMarks]，评论 item 自己渲染
+  /// 成折叠条。返回 true 表示这条真的不进列表——用户把动作设成了「直接移除」，
+  /// 或者属于带货、@ 刷屏这类质量过滤（那些不是隐藏功能，不该占位）。
+  static bool hideOrRemove(ReplyInfo reply, {bool forceMark = false}) {
+    if (_blockReplyAtCount(reply) ||
+        _blockAtOnlyReply(reply) ||
+        (antiGoodsReply && _needRemoveGoodGrpc(reply))) {
+      return true;
+    }
+    final decision = decisionFor(reply);
     if (!decision.isHidden) return false;
-    if (decision.shouldRemove) return true;
+    if (decision.shouldRemove && !forceMark) return true;
     FilterMarks.put(FilterTarget.reply, reply.id.toString(), decision);
     return false;
   }
@@ -156,6 +161,7 @@ abstract final class ReplyGrpc {
       MainListReply.fromBuffer,
     );
     if (res case Success(:final response)) {
+      final hadItems = response.replies.isNotEmpty || response.hasUpTop();
       // keyword filter
       if (response.hasUpTop()) {
         final topReply = response.upTop;
@@ -176,7 +182,7 @@ abstract final class ReplyGrpc {
         });
       }
 
-      if (response.replies.isEmpty && !response.hasUpTop()) {
+      if (!hadItems && response.replies.isEmpty && !response.hasUpTop()) {
         final offset = response.paginationReply.nextOffset;
         if (offset.isNotEmpty && !response.cursor.isEnd) {
           return mainList(
@@ -214,8 +220,9 @@ abstract final class ReplyGrpc {
       ),
       DetailListReply.fromBuffer,
     );
-    return res
-      ..dataOrNull?.root.replies.removeWhere(
+    if (res case Success(:final data)) {
+      hideOrRemove(data.root, forceMark: true);
+      data.root.replies.removeWhere(
         removed == null
             ? hideOrRemove
             : (i) {
@@ -224,6 +231,8 @@ abstract final class ReplyGrpc {
                 return flag;
               },
       );
+    }
+    return res;
   }
 
   static Future<LoadingState<FoldListResp>> foldList({

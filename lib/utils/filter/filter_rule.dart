@@ -237,28 +237,28 @@ class FilterCondition {
     for (final value in values) {
       if (value.isEmpty) return '请填写要匹配的内容';
     }
+    if (values.isEmpty) return '请填写要匹配的内容';
+    if (op == FilterOp.matches || op == FilterOp.notMatches) {
+      if (values.first.length > maxPatternLength) {
+        return '正则表达式不能超过 $maxPatternLength 个字符';
+      }
+      if (!FilterRule.isValidPattern(values.first)) return '正则表达式写错了';
+    }
     if (op.valueCount == 2) {
       if (values.length < 2) return '请填写区间的最小值和最大值';
       final min = int.tryParse(values[0]);
       final max = int.tryParse(values[1]);
       if (min == null || max == null) return '区间只能是整数';
       if (min > max) return '区间的最小值不能大于最大值';
-      return null;
+      return _numberProblem(min) ?? _numberProblem(max);
     }
-    if (values.isEmpty) return '请填写要匹配的内容';
     switch (field.kind) {
       case FilterFieldKind.text:
         return null;
       case FilterFieldKind.number:
         final bound = int.tryParse(values.first);
         if (bound == null) return '这里只能填整数';
-        if (field == FilterField.uidLength && (bound < 1 || bound > 19)) {
-          return 'UID 位数在 1~19 之间';
-        }
-        if (field == FilterField.level && (bound < 0 || bound > 6)) {
-          return '用户等级只有 Lv0~Lv6';
-        }
-        return null;
+        return _numberProblem(bound);
       case FilterFieldKind.choice:
         for (final value in values) {
           final known = FilterField.optionsFor(field)
@@ -271,6 +271,17 @@ class FilterCondition {
             ? null
             : '只能选是或否';
     }
+  }
+
+  String? _numberProblem(int value) {
+    if (field == FilterField.uidLength && (value < 1 || value > 19)) {
+      return 'UID 位数在 1~19 之间';
+    }
+    if (field == FilterField.uid && value <= 0) return 'UID 必须是正整数';
+    if (field == FilterField.level && (value < 0 || value > 6)) {
+      return '用户等级只有 Lv0~Lv6';
+    }
+    return null;
   }
 
   String describe() {
@@ -349,6 +360,8 @@ class FilterRule {
     return null;
   }
 
+  static const maxPatternLength = 500;
+
   static bool isValidPattern(String source) {
     try {
       RegExp(source);
@@ -398,16 +411,17 @@ class FilterRule {
   };
 
   static FilterRule? fromJson(Map<dynamic, dynamic> json) {
-    final targets =
-        (json['targets'] as List?)
-            ?.map(FilterTarget.parse)
-            .whereType<FilterTarget>()
-            .toSet() ??
-        <FilterTarget>{};
+    final rawTargets = json['targets'];
+    final targets = rawTargets is List
+        ? rawTargets
+              .map(FilterTarget.parse)
+              .whereType<FilterTarget>()
+              .toSet()
+        : <FilterTarget>{};
     if (targets.isEmpty) return null;
     final conditions = _conditions(json['conditions']);
     if (conditions == null) return null;
-    return FilterRule(
+    final rule = FilterRule(
       id: switch (json['id']) {
         final int id => id,
         final String id => int.tryParse(id) ?? 0,
@@ -419,6 +433,7 @@ class FilterRule {
       action: FilterAction.parse(json['action']),
       source: FilterSource.parse(json['source']) ?? FilterSource.manual,
     );
+    return rule.problem() == null ? rule : null;
   }
 
   static List<FilterCondition>? _conditions(Object? raw) {
@@ -469,6 +484,8 @@ class FilterConfig {
   final int version;
   final List<FilterRule> rules;
   final List<FilterExempt> exempts;
+  final List<FilterExempt> officialBlacklist;
+  final int? officialAccountMid;
 
   /// 各范围命中后怎么显示；没设置的用 [FilterTarget.defaultAction]。
   final Map<FilterTarget, FilterAction> display;
@@ -480,27 +497,35 @@ class FilterConfig {
     this.version = currentVersion,
     this.rules = const [],
     this.exempts = const [],
+    this.officialBlacklist = const [],
+    this.officialAccountMid,
     this.display = const {},
     this.warnings = const [],
   });
 
   static const empty = FilterConfig();
 
-  bool get isEmpty => rules.isEmpty && exempts.isEmpty;
+  bool get isEmpty =>
+      rules.isEmpty && exempts.isEmpty && officialBlacklist.isEmpty;
 
   FilterAction actionFor(FilterTarget target) =>
       display[target] ?? target.defaultAction;
 
-  bool get hasActiveRules => rules.any((rule) => rule.enabled);
+  bool get hasActiveRules =>
+      rules.any((rule) => rule.enabled) || officialBlacklist.isNotEmpty;
 
   FilterConfig copyWith({
     List<FilterRule>? rules,
     List<FilterExempt>? exempts,
+    List<FilterExempt>? officialBlacklist,
+    int? officialAccountMid,
     Map<FilterTarget, FilterAction>? display,
     List<String>? warnings,
   }) => FilterConfig(
     rules: rules ?? this.rules,
     exempts: exempts ?? this.exempts,
+    officialBlacklist: officialBlacklist ?? this.officialBlacklist,
+    officialAccountMid: officialAccountMid ?? this.officialAccountMid,
     display: display ?? this.display,
     warnings: warnings ?? this.warnings,
   );
@@ -509,6 +534,9 @@ class FilterConfig {
     'version': version,
     'rules': rules.map((e) => e.toJson()).toList(),
     if (exempts.isNotEmpty) 'manualExceptions': exempts.map((e) => e.toJson()).toList(),
+    if (officialBlacklist.isNotEmpty)
+      'officialBlacklist': officialBlacklist.map((e) => e.toJson()).toList(),
+    if (officialAccountMid != null) 'officialAccountMid': officialAccountMid,
     if (display.isNotEmpty)
       'displaySettings': {
         for (final entry in display.entries) entry.key.name: entry.value.name,
@@ -517,10 +545,16 @@ class FilterConfig {
 
   static FilterConfig fromJson(Map<dynamic, dynamic> json) {
     final warnings = <String>[];
+    List<Map<dynamic, dynamic>> maps(Object? raw) => raw is List
+        ? raw.whereType<Map>().map((e) => Map<dynamic, dynamic>.from(e)).toList()
+        : const [];
 
-    final rawRules = (json['rules'] as List?)?.whereType<Map>().toList() ?? const [];
     final rules = <FilterRule>[];
-    for (final raw in rawRules) {
+    final rawRules = json['rules'];
+    if (rawRules != null && rawRules is! List) {
+      warnings.add('规则列表格式损坏，已跳过');
+    }
+    for (final raw in maps(rawRules)) {
       final rule = FilterRule.fromJson(raw);
       if (rule == null) {
         warnings.add('有一条规则读不出来，已跳过');
@@ -529,11 +563,12 @@ class FilterConfig {
       }
     }
 
-    final rawExempts =
-        (json['manualExceptions'] as List?)?.whereType<Map>().toList() ??
-        const [];
     final exempts = <FilterExempt>[];
-    for (final raw in rawExempts) {
+    final rawExempts = json['manualExceptions'] ?? json['exempts'];
+    if (rawExempts != null && rawExempts is! List) {
+      warnings.add('例外名单格式损坏，已跳过');
+    }
+    for (final raw in maps(rawExempts)) {
       final exempt = FilterExempt.fromJson(raw);
       if (exempt == null) {
         warnings.add('例外名单里有一条读不出来，已跳过');
@@ -542,8 +577,25 @@ class FilterConfig {
       }
     }
 
+    final officialBlacklist = <FilterExempt>[];
+    final rawOfficial = json['officialBlacklist'];
+    if (rawOfficial != null && rawOfficial is! List) {
+      warnings.add('官方黑名单格式损坏，已跳过');
+    }
+    for (final raw in maps(rawOfficial)) {
+      final entry = FilterExempt.fromJson(raw);
+      if (entry == null) {
+        warnings.add('官方黑名单里有一条读不出来，已跳过');
+      } else {
+        officialBlacklist.add(entry);
+      }
+    }
+
     final display = <FilterTarget, FilterAction>{};
-    final rawDisplay = json['displaySettings'];
+    final rawDisplay = json['displaySettings'] ?? json['display'];
+    if (rawDisplay != null && rawDisplay is! Map) {
+      warnings.add('显示设置格式损坏，已跳过');
+    }
     if (rawDisplay is Map) {
       rawDisplay.forEach((key, value) {
         final target = FilterTarget.parse(key);
@@ -560,6 +612,10 @@ class FilterConfig {
       version: json['version'] is int ? json['version'] as int : currentVersion,
       rules: rules,
       exempts: exempts,
+      officialBlacklist: officialBlacklist,
+      officialAccountMid: json['officialAccountMid'] is int
+          ? json['officialAccountMid'] as int
+          : null,
       display: display,
       warnings: warnings,
     );

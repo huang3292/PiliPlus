@@ -8,6 +8,9 @@ import 'package:PiliPlus/utils/filter/filter_rule.dart';
 class FilterSubject {
   final int? uid;
   final String? nickname;
+  final int? replyId;
+  final int? videoId;
+  final int? dynId;
   final String? replyContent;
   final String? dynText;
   final String? dynOrigText;
@@ -27,6 +30,9 @@ class FilterSubject {
   const FilterSubject({
     this.uid,
     this.nickname,
+    this.replyId,
+    this.videoId,
+    this.dynId,
     this.replyContent,
     this.dynText,
     this.dynOrigText,
@@ -39,6 +45,13 @@ class FilterSubject {
   });
 
   int? get uidLength => uid?.toString().length;
+
+  int? itemIdFor(FilterTarget target) => switch (target) {
+    FilterTarget.reply => replyId,
+    FilterTarget.video => videoId,
+    FilterTarget.dyn => dynId,
+    FilterTarget.search || FilterTarget.danmaku => null,
+  };
 
   /// 有效大会员要看 status，过期号 type 可能还留着 1/2。
   bool? get vipEffective {
@@ -82,11 +95,15 @@ class FilterDecision {
   /// 给人看的说明，用来回答「这条为什么被藏了」。
   final String reason;
 
+  /// 规则需要当前接口没给的用户资料；本期没有这种字段，保留给后续批次。
+  final bool needsUserInfo;
+
   const FilterDecision._({
     this.action,
     this.rule,
     this.source,
     this.reason = '',
+    this.needsUserInfo = false,
   });
 
   const FilterDecision.pass() : this._();
@@ -96,7 +113,14 @@ class FilterDecision {
     FilterRule? rule,
     required FilterSource source,
     required String reason,
-  }) => FilterDecision._(action: action, rule: rule, source: source, reason: reason);
+    bool needsUserInfo = false,
+  }) => FilterDecision._(
+    action: action,
+    rule: rule,
+    source: source,
+    reason: reason,
+    needsUserInfo: needsUserInfo,
+  );
 
   bool get isHidden => action != null;
 
@@ -142,7 +166,10 @@ class FilterEngine {
     final explicit = _firstHit(target, subject, explicitOnly: true);
     if (explicit != null) return explicit;
 
-    if (blacklisted) {
+    final official = blacklisted ||
+        (subject.uid != null &&
+            _config.officialBlacklist.any((entry) => entry.uid == subject.uid));
+    if (official) {
       return FilterDecision.hidden(
         action: _config.actionFor(target),
         source: FilterSource.official,
@@ -191,6 +218,10 @@ class FilterEngine {
   }
 
   bool _conditionHits(FilterCondition condition, FilterSubject subject) {
+    if (condition.field == FilterField.uidLength) {
+      final uid = subject.uid;
+      return uid != null && uid > 0 && _hitsUidLength(condition, uid);
+    }
     final value = subject.valueOf(condition.field);
     if (value == null) return false;
     return switch (condition.field.kind) {
@@ -219,6 +250,45 @@ class FilterEngine {
       FilterOp.notEquals => haystack != needle,
       FilterOp.startsWith => haystack.startsWith(needle),
       FilterOp.endsWith => haystack.endsWith(needle),
+      _ => false,
+    };
+  }
+
+  bool _hitsUidLength(FilterCondition condition, int uid) {
+    int minFor(int length) {
+      var value = 1;
+      for (var i = 1; i < length; i++) {
+        value *= 10;
+      }
+      return value;
+    }
+
+    int maxFor(int length) {
+      if (length >= 19) return 0x7fffffffffffffff;
+      var value = 9;
+      for (var i = 1; i < length; i++) {
+        value = value * 10 + 9;
+      }
+      return value;
+    }
+
+    if (condition.op == FilterOp.between) {
+      final minLength = int.tryParse(condition.values[0]);
+      final maxLength = int.tryParse(condition.values[1]);
+      if (minLength == null || maxLength == null) return false;
+      return uid >= minFor(minLength) && uid <= maxFor(maxLength);
+    }
+    final length = int.tryParse(condition.values.first);
+    if (length == null) return false;
+    final min = minFor(length);
+    final max = maxFor(length);
+    return switch (condition.op) {
+      FilterOp.equals => uid >= min && uid <= max,
+      FilterOp.notEquals => uid < min || uid > max,
+      FilterOp.lt => uid < min,
+      FilterOp.lte => uid <= max,
+      FilterOp.gt => uid > max,
+      FilterOp.gte => uid >= min,
       _ => false,
     };
   }

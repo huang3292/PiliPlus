@@ -11,6 +11,7 @@ import 'package:PiliPlus/models/horizontal_video_model.dart';
 import 'package:PiliPlus/models_new/video/video_detail/dimension.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -39,11 +40,17 @@ class VideoCardH extends StatelessWidget {
   Widget build(BuildContext context) {
     final hiddenBy = videoItem.hiddenBy;
     if (hiddenBy == null) return card(context);
-    return HiddenOverlay(
-      label: '已隐藏视频',
-      decision: hiddenBy,
-      child: card(context),
-    );
+    return hiddenBy.action == FilterAction.collapse
+        ? HiddenCollapse(
+            label: '已隐藏视频',
+            decision: hiddenBy,
+            child: card(context),
+          )
+        : HiddenOverlay(
+            label: '已隐藏视频',
+            decision: hiddenBy,
+            child: card(context),
+          );
   }
 
   Widget card(BuildContext context) {

@@ -27,7 +27,6 @@ import 'package:PiliPlus/utils/image_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/request_utils.dart';
 import 'package:PiliPlus/utils/share_utils.dart';
-import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -375,7 +374,7 @@ class AuthorPanel extends StatelessWidget {
                 ),
               ListTile(
                 title: Text(
-                  '隐藏：${moduleAuthor.name}',
+                  '隐藏（本地）：${moduleAuthor.name}',
                   style: theme.textTheme.titleSmall,
                 ),
                 leading: const Icon(Icons.block_outlined, size: 19),
@@ -388,26 +387,6 @@ class AuthorPanel extends StatelessWidget {
                     presets: const {FilterTarget.dyn},
                     onBlocked: onBlock,
                   );
-                },
-                minLeadingWidth: 0,
-              ),
-              ListTile(
-                title: Text(
-                  '临时屏蔽：${moduleAuthor.name}',
-                  style: theme.textTheme.titleSmall,
-                ),
-                leading: const Icon(Icons.visibility_off_outlined, size: 19),
-                onTap: () {
-                  Get.back();
-                  onBlock?.call();
-                  try {
-                    Get.find<DynamicsController>().tempBannedList.add(
-                      moduleAuthor.mid!,
-                    );
-                    SmartDialog.showToast(
-                      '已临时屏蔽${moduleAuthor.name}(${moduleAuthor.mid!})，重启恢复',
-                    );
-                  } catch (_) {}
                 },
                 minLeadingWidth: 0,
               ),
@@ -608,28 +587,7 @@ class AuthorPanel extends StatelessWidget {
                     ),
                   ),
               ],
-              if (!Accounts.main.isLogin)
-                ListTile(
-                  title: Text(
-                    '屏蔽',
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: theme.colorScheme.error,
-                    ),
-                  ),
-                  leading: Icon(
-                    Icons.error_outline_outlined,
-                    size: 19,
-                    color: theme.colorScheme.error,
-                  ),
-                  onTap: () {
-                    Get.back();
-                    Pref.setBlackMid(moduleAuthor.mid!);
-                    SmartDialog.showToast('屏蔽成功');
-                  },
-                  minLeadingWidth: 0,
-                )
-              else
+              if (Accounts.main.isLogin)
                 ListTile(
                   title: Text(
                     '举报',

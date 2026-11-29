@@ -1,5 +1,5 @@
 import 'package:PiliPlus/http/video.dart';
-import 'package:PiliPlus/pages/filter_rules/controller.dart';
+import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/filter/filter_store.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -64,7 +64,15 @@ class _BlockUserDialogState extends State<_BlockUserDialog> {
         act: 5,
         reSrc: 11,
       );
-      if (!res.isSuccess) res.toast();
+      if (!res.isSuccess) {
+        res.toast();
+      } else {
+        await FilterStore.addOfficialBlacklist(
+          widget.uid,
+          name: widget.nickname,
+          accountMid: Accounts.main.mid,
+        );
+      }
     }
     SmartDialog.showToast(
       '已隐藏 ${widget.nickname} 的${selected.map((e) => e.label).join('、')}'
@@ -143,8 +151,10 @@ class _BlockUserDialogState extends State<_BlockUserDialog> {
                   style: TextStyle(fontSize: 12, color: theme.colorScheme.outline),
                 ),
                 value: _alsoOfficialBlacklist,
-                onChanged: (value) =>
-                    setState(() => _alsoOfficialBlacklist = value ?? false),
+                onChanged: Accounts.main.isLogin
+                    ? (value) =>
+                          setState(() => _alsoOfficialBlacklist = value ?? false)
+                    : null,
               ),
               if (_exempt != null)
                 Padding(

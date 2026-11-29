@@ -42,31 +42,52 @@ abstract final class FilterStore {
 
   /// 读旧数据 → 当前版本。任何一份原始字符串在改写前都先备份一份。
   static Future<FilterConfig> _migrate() async {
-    final stored =
-        GStorage.setting.get(SettingBoxKey.filterRules, defaultValue: '')
-            as String;
-    var config = FilterConfig.empty;
+    final raw = GStorage.setting.get(SettingBoxKey.filterRules, defaultValue: '');
+    if (raw is! String) {
+      await GStorage.setting.put(SettingBoxKey.filterRulesBackup, raw);
+      final config = FilterConfig(
+        warnings: const ['保存下来的规则格式损坏，已备份后按空规则处理'],
+      );
+      await GStorage.setting.put(SettingBoxKey.filterRules, jsonEncode(config));
+      return config;
+    }
+    if (raw.trim().isEmpty) return FilterConfig.empty;
 
-    if (stored.isNotEmpty) {
-      final decoded = _tryJson(stored);
-      if (decoded is Map) {
+    var config = FilterConfig.empty;
+    var changed = false;
+    try {
+      final decoded = _tryJson(raw);
+      if (decoded is! Map) {
+        await GStorage.setting.put(SettingBoxKey.filterRulesBackup, raw);
+        config = FilterConfig(
+          warnings: const ['保存下来的规则读不出来，已备份成原始内容后按空规则处理'],
+        );
+        changed = true;
+      } else {
         final version = decoded['version'] is int
             ? decoded['version'] as int
             : 1;
         if (version < FilterConfig.currentVersion) {
-          await GStorage.setting.put(SettingBoxKey.filterRulesBackup, stored);
-          config = FilterMigration.v1(decoded) ?? FilterConfig.empty;
+          await GStorage.setting.put(SettingBoxKey.filterRulesBackup, raw);
+          config = FilterMigration.v1(decoded) ??
+              FilterConfig(
+                warnings: const ['旧规则迁移失败，原始内容已备份，按空规则处理'],
+              );
+          changed = true;
         } else {
           config = FilterConfig.fromJson(decoded);
         }
-      } else {
-        await GStorage.setting.put(SettingBoxKey.filterRulesBackup, stored);
-        config = FilterConfig(
-          warnings: const ['保存下来的规则读不出来，已备份成原始内容后按空规则处理'],
-        );
       }
+    } on Object {
+      await GStorage.setting.put(SettingBoxKey.filterRulesBackup, raw);
+      config = FilterConfig(
+        warnings: const ['保存下来的规则解析失败，已备份成原始内容后按空规则处理'],
+      );
+      changed = true;
     }
-
+    if (changed) {
+      await GStorage.setting.put(SettingBoxKey.filterRules, jsonEncode(config));
+    }
     return config;
   }
 
@@ -77,6 +98,9 @@ abstract final class FilterStore {
     }
     for (final exempt in _config.exempts) {
       if (exempt.id > max) max = exempt.id;
+    }
+    for (final entry in _config.officialBlacklist) {
+      if (entry.id > max) max = entry.id;
     }
     return max + 1;
   }
@@ -151,6 +175,7 @@ abstract final class FilterStore {
     final rules = [..._config.rules];
     final index = rules.indexWhere(
       (rule) =>
+          rule.source == FilterSource.local &&
           rule.conditions.length == 1 &&
           rule.conditions.first.field == FilterField.uid &&
           rule.conditions.first.op == FilterOp.equals &&
@@ -192,6 +217,43 @@ abstract final class FilterStore {
       // 只为了以后看得懂这条规则是谁，匹配仍然只认 UID。
       await _rememberName(uid, name);
     }
+  }
+
+  // ---------------------------------------------------------------- 官方黑名单
+
+  static Future<void> addOfficialBlacklist(
+    int uid, {
+    String name = '',
+    int? accountMid,
+  }) => addOfficialBlacklists({uid: name}, accountMid: accountMid);
+
+  static Future<void> addOfficialBlacklists(
+    Map<int, String> entries, {
+    int? accountMid,
+  }) async {
+    final merged = [..._config.officialBlacklist];
+    final known = merged.map((entry) => entry.uid).toSet();
+    var changed = false;
+    var id = nextId();
+    for (final entry in entries.entries) {
+      if (entry.key <= 0 || !known.add(entry.key)) continue;
+      merged.add(FilterExempt(id: id++, uid: entry.key, name: entry.value));
+      changed = true;
+    }
+    final account = accountMid ?? _config.officialAccountMid;
+    if (!changed && account == _config.officialAccountMid) return;
+    await save(
+      _config.copyWith(
+        officialBlacklist: merged,
+        officialAccountMid: account,
+      ),
+    );
+  }
+
+  static Future<void> removeOfficialBlacklist(int uid) async {
+    final merged = [..._config.officialBlacklist];
+    if (!merged.removeWhere((entry) => entry.uid == uid)) return;
+    await save(_config.copyWith(officialBlacklist: merged));
   }
 
   // ---------------------------------------------------------------- 例外

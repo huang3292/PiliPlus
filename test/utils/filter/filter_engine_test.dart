@@ -39,10 +39,16 @@ FilterRule rule(
 FilterEngine engine(
   List<FilterRule> rules, {
   List<FilterExempt> exempts = const [],
+  List<FilterExempt> officialBlacklist = const [],
   Map<FilterTarget, FilterAction> display = const {},
 }) {
   return FilterEngine(
-    FilterConfig(rules: rules, exempts: exempts, display: display),
+    FilterConfig(
+      rules: rules,
+      exempts: exempts,
+      officialBlacklist: officialBlacklist,
+      display: display,
+    ),
   );
 }
 
@@ -161,6 +167,20 @@ void main() {
       );
     });
 
+    test('UID 位数快捷条件按数值区间判定', () {
+      bool hidden(FilterOp op, List<String> values, int uid) => engine([
+        rule(FilterTarget.reply, cond(FilterField.uidLength, op, values)),
+      ]).decide(
+        target: FilterTarget.reply,
+        subject: FilterSubject(uid: uid),
+      ).isHidden;
+      expect(hidden(FilterOp.equals, ['5'], 12345), isTrue);
+      expect(hidden(FilterOp.equals, ['5'], 123456), isFalse);
+      expect(hidden(FilterOp.between, ['5', '6'], 123456), isTrue);
+      expect(hidden(FilterOp.gte, ['6'], 12345), isFalse);
+      expect(hidden(FilterOp.lte, ['5'], 123456), isFalse);
+    });
+
     test('乱填的边界值不会隐藏任何东西', () {
       expect(
         engine([
@@ -260,6 +280,15 @@ void main() {
       expect(decision.action, FilterAction.collapse);
     });
 
+    test('持久化的官方黑名单也走同一条流水线', () {
+      final decision = engine(
+        [blacklist],
+        officialBlacklist: const [FilterExempt(id: 1, uid: 12345)],
+      ).decide(target: FilterTarget.reply, subject: reply);
+      expect(decision.source, FilterSource.official);
+      expect(decision.action, FilterAction.collapse);
+    });
+
     test('通用规则高于旧关键词', () {
       final decision = engine([blacklist]).decide(
         target: FilterTarget.reply,
@@ -354,6 +383,25 @@ void main() {
       expect(cond(FilterField.uidLength, FilterOp.equals, ['9']).problem(), isNull);
     });
 
+    test('UID 只接受正整数', () {
+      expect(cond(FilterField.uid, FilterOp.equals, ['0']).problem(), isNotNull);
+      expect(cond(FilterField.uid, FilterOp.equals, ['-1']).problem(), isNotNull);
+      expect(cond(FilterField.uid, FilterOp.equals, ['1']).problem(), isNull);
+      expect(cond(FilterField.uid, FilterOp.between, ['0', '9']).problem(), isNotNull);
+    });
+
+    test('正则校验语法并有长度上限', () {
+      expect(cond(FilterField.replyContent, FilterOp.matches, ['(']).problem(), isNotNull);
+      expect(
+        cond(FilterField.replyContent, FilterOp.matches, ['a' * 501]).problem(),
+        isNotNull,
+      );
+      expect(
+        cond(FilterField.replyContent, FilterOp.matches, ['a' * 500]).problem(),
+        isNull,
+      );
+    });
+
     test('区间要两个数且前小后大', () {
       expect(cond(FilterField.level, FilterOp.between, ['3']).problem(), isNotNull);
       expect(cond(FilterField.level, FilterOp.between, ['5', '2']).problem(), isNotNull);
@@ -393,6 +441,8 @@ void main() {
           ),
         ],
         exempts: const [FilterExempt(id: 2, uid: 42, name: '好友')],
+        officialBlacklist: const [FilterExempt(id: 3, uid: 99, name: '黑名单')],
+        officialAccountMid: 123,
         display: const {FilterTarget.video: FilterAction.remove},
       );
       final decoded = FilterConfig.fromJson(jsonDecode(jsonEncode(config)) as Map);
@@ -401,6 +451,8 @@ void main() {
       expect(decoded.rules.single.conditions, hasLength(2));
       expect(decoded.rules.single.action, FilterAction.remove);
       expect(decoded.exempts.single.name, '好友');
+      expect(decoded.officialBlacklist.single.uid, 99);
+      expect(decoded.officialAccountMid, 123);
       expect(decoded.actionFor(FilterTarget.video), FilterAction.remove);
       expect(decoded.actionFor(FilterTarget.reply), FilterAction.collapse);
     });
@@ -431,6 +483,31 @@ void main() {
       expect(FilterConfig.tryDecode('{"rules":"nope"}').isEmpty, isTrue);
       expect(FilterConfig.tryDecode('{"rules":[]}').isEmpty, isTrue);
       expect(FilterConfig.tryDecode('{"rules":"nope"}').warnings, isNotEmpty);
+    });
+
+    test('容器类型不对不会抛，坏规则会被跳过并说明', () {
+      final decoded = FilterConfig.fromJson({
+        'version': 2,
+        'rules': [
+          {'targets': 'reply', 'conditions': 'nope'},
+          {
+            'targets': ['reply'],
+            'conditions': [
+              {'field': 'replyContent', 'op': 'matches', 'values': ['(']},
+            ],
+          },
+          {
+            'targets': ['video'],
+            'conditions': [
+              {'field': 'replyContent', 'op': 'contains', 'values': ['x']},
+            ],
+          },
+        ],
+        'manualExceptions': 'nope',
+        'displaySettings': 'nope',
+      });
+      expect(decoded.rules, isEmpty);
+      expect(decoded.warnings.length, greaterThanOrEqualTo(3));
     });
   });
 

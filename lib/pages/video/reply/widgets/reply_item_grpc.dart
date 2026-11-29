@@ -9,6 +9,7 @@ import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/dialog/report.dart';
 import 'package:PiliPlus/common/widgets/emote_tooltip.dart';
 import 'package:PiliPlus/common/widgets/gesture/tap_gesture_recognizer.dart';
+import 'package:PiliPlus/common/widgets/hidden_overlay.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/image_grid/image_grid_view.dart';
 import 'package:PiliPlus/common/widgets/pendant_avatar.dart';
@@ -477,10 +478,27 @@ class ReplyItemGrpc extends StatelessWidget {
       replyItem.id.toString(),
     );
     if (hiddenBy == null) {
-      return _buildCommon(context, colorScheme);
+      final decision = ReplyGrpc.decisionFor(replyItem);
+      if (!decision.isHidden) return _buildCommon(context, colorScheme);
+      return _hiddenReply(context, colorScheme, decision);
+    }
+    return _hiddenReply(context, colorScheme, hiddenBy);
+  }
+
+  Widget _hiddenReply(
+    BuildContext context,
+    ColorScheme colorScheme,
+    FilterDecision decision,
+  ) {
+    if (decision.action == FilterAction.placeholder) {
+      return HiddenOverlay(
+        label: '已隐藏的评论',
+        decision: decision,
+        child: _buildCommon(context, colorScheme),
+      );
     }
     return _HiddenReply(
-      decision: hiddenBy,
+      decision: decision,
       depth: depth,
       needDivider: needDivider,
       content: () => _buildCommon(context, colorScheme),
@@ -897,6 +915,11 @@ class ReplyItemGrpc extends StatelessWidget {
     required int length,
   }) {
     final (padding, borderRadius) = _subReplyDecoration(index, length);
+    final hidden = FilterMarks.of(
+          FilterTarget.reply,
+          childReply.id.toString(),
+        ) ??
+        ReplyGrpc.decisionFor(childReply);
 
     void showMore() => showModalBottomSheet(
       context: context,
@@ -913,7 +936,7 @@ class ReplyItemGrpc extends StatelessWidget {
       ),
     );
 
-    return InkWell(
+    final content = InkWell(
       borderRadius: borderRadius,
       onTap: () => replyReply?.call(replyItem, childReply.id.toInt()),
       onLongPress: showMore,
@@ -969,6 +992,13 @@ class ReplyItemGrpc extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (!hidden.isHidden) return content;
+    return _HiddenReply(
+      decision: hidden,
+      depth: depth + 1,
+      needDivider: false,
+      content: () => content,
     );
   }
 
@@ -1406,23 +1436,7 @@ class ReplyItemGrpc extends StatelessWidget {
             leading: Icon(Icons.delete_outlined, color: errorColor, size: 19),
             title: Text('删除', style: style.copyWith(color: errorColor)),
           ),
-        if (ownerMid.isZero)
-          ListTile(
-            onTap: () {
-              Get.back();
-              Pref.setBlackMid(item.mid.toInt());
-              onDelete?.call();
-              SmartDialog.showToast('屏蔽成功');
-              return;
-            },
-            minLeadingWidth: 0,
-            leading: Icon(Icons.error_outline, color: errorColor, size: 19),
-            title: Text(
-              '屏蔽',
-              style: TextStyle(fontSize: 14, color: errorColor),
-            ),
-          )
-        else
+        if (!ownerMid.isZero)
           ListTile(
             onTap: () {
               Get.back();

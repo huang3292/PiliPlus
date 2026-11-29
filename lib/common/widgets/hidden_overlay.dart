@@ -85,3 +85,64 @@ class _HiddenOverlayState extends State<HiddenOverlay> {
     return label.isEmpty ? '点击展开' : '$label · 点击展开';
   }
 }
+
+class HiddenCollapse extends StatefulWidget {
+  final Widget child;
+  final String label;
+  final FilterDecision decision;
+
+  const HiddenCollapse({
+    super.key,
+    required this.child,
+    required this.label,
+    required this.decision,
+  });
+
+  @override
+  State<HiddenCollapse> createState() => _HiddenCollapseState();
+}
+
+class _HiddenCollapseState extends State<HiddenCollapse> {
+  bool _revealed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_revealed) return widget.child;
+    final colors = Theme.of(context).colorScheme;
+    final source = widget.decision.rule?.source ?? widget.decision.source;
+    return Material(
+      color: colors.secondaryContainer,
+      child: InkWell(
+        onTap: () => setState(() => _revealed = true),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          child: Row(
+            children: [
+              Icon(
+                Icons.visibility_off_outlined,
+                size: 18,
+                color: colors.onSecondaryContainer,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${widget.label}${source == null ? '' : '（${source.label}）'}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: colors.onSecondaryContainer,
+                  ),
+                ),
+              ),
+              Text(
+                '展开',
+                style: TextStyle(fontSize: 13, color: colors.primary),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

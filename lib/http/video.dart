@@ -33,6 +33,7 @@ import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/recommend_filter.dart';
 import 'package:PiliPlus/utils/request_utils.dart';
+import 'package:PiliPlus/utils/filter/filter_store.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/subtitle_utils.dart';
@@ -401,10 +402,10 @@ abstract final class VideoHttp {
       final items = (res.data['data'] as List?)
           ?.map((i) {
             final item = HotVideoItemModel.fromJson(i);
-            if (!RecommendFilter.applyFilterToRelatedVideos) return item;
             final decision = RecommendFilter.filter(
               item,
               zone: item.tname,
+              checkQuality: RecommendFilter.applyFilterToRelatedVideos,
             );
             if (decision == null) return null;
             item.hiddenBy = decision.isHidden ? decision : null;
@@ -697,8 +698,7 @@ abstract final class VideoHttp {
   }) async {
     final isBlock = act == 5;
     if (isBlock && !Accounts.main.isLogin) {
-      Pref.setBlackMid(mid);
-      return const Success(null);
+      return const Error('未登录只能使用本地隐藏');
     }
     final res = await Request().post(
       Api.relationMod,
@@ -731,11 +731,13 @@ abstract final class VideoHttp {
     );
     if (res.data['code'] == 0) {
       if (isBlock) {
-        // block
-        Pref.setBlackMid(mid);
+        await FilterStore.addOfficialBlacklist(
+          mid,
+          accountMid: Accounts.main.mid,
+        );
       } else if (act == 6) {
-        // unblock
         Pref.removeBlackMid(mid);
+        await FilterStore.removeOfficialBlacklist(mid);
       }
       return const Success(null);
     } else {

@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:PiliPlus/common/widgets/pendant_avatar.dart';
-import 'package:PiliPlus/models/common/dynamic/dynamics_type.dart';
 import 'package:PiliPlus/models/dynamics/article_content_model.dart';
 import 'package:PiliPlus/models/model_avatar.dart';
 import 'package:PiliPlus/models/model_owner.dart';
@@ -75,17 +74,13 @@ class DynamicsDataModel {
   }
 
   DynamicsDataModel.fromJson(
-    Map<String, dynamic> json, {
-    DynamicsTabType type = DynamicsTabType.all,
-    Set<int>? tempBannedList,
-  }) {
+    Map<String, dynamic> json,
+  ) {
     hasMore = json['has_more'];
 
     List? list = json['items'] as List?;
     if (list != null && list.isNotEmpty) {
       items = <DynamicItemModel>[];
-      late final filterBan =
-          type != DynamicsTabType.up && tempBannedList?.isNotEmpty == true;
       for (final e in list) {
         DynamicItemModel item = DynamicItemModel.fromJson(e);
         if (antiGoodsDyn &&
@@ -105,15 +100,7 @@ class DynamicsDataModel {
           if (decision.shouldRemove) continue;
           item.hiddenBy = decision;
         }
-        if (filterBan &&
-            tempBannedList!.contains(item.modules.moduleAuthor?.mid)) {
-          continue;
-        }
         items!.add(item);
-      }
-      // filtered all
-      if (items!.isEmpty) {
-        loadNext = hasMore;
       }
     }
 

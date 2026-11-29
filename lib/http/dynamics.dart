@@ -36,7 +36,6 @@ abstract final class DynamicsHttp {
   static Future<LoadingState<DynamicsDataModel>> followDynamic({
     int? hostMid,
     String? offset,
-    Set<int>? tempBannedList,
     DynamicsTabType type = .all,
   }) async {
     Map<String, dynamic> data = {
@@ -48,17 +47,12 @@ abstract final class DynamicsHttp {
     final code = res.data['code'];
     if (code == 0) {
       try {
-        DynamicsDataModel data = DynamicsDataModel.fromJson(
-          res.data['data'],
-          type: type,
-          tempBannedList: tempBannedList,
-        );
+        DynamicsDataModel data = DynamicsDataModel.fromJson(res.data['data']);
         if (data.loadNext == true) {
           return await followDynamic(
             type: type,
             offset: data.offset,
             hostMid: hostMid,
-            tempBannedList: tempBannedList,
           );
         }
         return Success(data);

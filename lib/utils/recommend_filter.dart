@@ -32,11 +32,12 @@ abstract final class RecommendFilter {
     BaseVideoItemModel item, {
     String? zone,
     bool checkDuration = true,
+    bool checkQuality = true,
   }) {
-    if (item.isFollowed && exemptFilterForFollowed) {
-      return const FilterDecision.pass();
+    final followedExempt = item.isFollowed && exemptFilterForFollowed;
+    if (checkQuality && !followedExempt && _tooWeak(item, checkDuration: checkDuration)) {
+      return null;
     }
-    if (_tooWeak(item, checkDuration: checkDuration)) return null;
     final decision = FilterJudge.decide(
       target: FilterTarget.video,
       subject: FilterSubject(

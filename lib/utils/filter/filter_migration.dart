@@ -20,12 +20,13 @@ abstract final class FilterMigration {
     for (final raw in rawRules.whereType<Map>()) {
       final id = raw['id'] is int ? raw['id'] as int : nextId;
       nextId = id > nextId ? id + 1 : nextId;
-      final targets =
-          (raw['targets'] as List?)
-              ?.map(FilterTarget.parse)
-              .whereType<FilterTarget>()
-              .toSet() ??
-          <FilterTarget>{};
+      final rawTargets = raw['targets'];
+      final targets = rawTargets is List
+          ? rawTargets
+                .map(FilterTarget.parse)
+                .whereType<FilterTarget>()
+                .toSet()
+          : <FilterTarget>{};
       final field = raw['field'];
       final match = raw['match'];
       final value = raw['value'];
@@ -112,12 +113,13 @@ abstract final class FilterMigration {
 
     final exempts = <FilterExempt>[];
     var nextExemptId = 1;
-    for (final raw in (json['exempts'] as List? ?? const []).whereType<Map>()) {
+    final rawExempts = json['exempts'];
+    for (final raw in (rawExempts is List ? rawExempts : const []).whereType<Map>()) {
       final field = raw['field'];
       final value = raw['value'];
       if (field == 'uid' && value is String) {
         final uid = int.tryParse(value);
-        if (uid == null) {
+        if (uid == null || uid <= 0) {
           warnings.add('例外名单里有一个 UID 读不出来，已跳过');
         } else {
           exempts.add(
