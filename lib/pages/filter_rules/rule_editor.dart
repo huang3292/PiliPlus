@@ -192,6 +192,20 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
                   value: _targets.contains(target),
                   onChanged: (value) => setState(() {
                     if (value ?? false) {
+                      if (target == FilterTarget.video &&
+                          !_videoContextsTouched) {
+                        _videoContexts = {
+                          ...FilterStore.defaults.videoContexts,
+                        };
+                        _videoContextsTouched = true;
+                      }
+                      if (target == FilterTarget.dyn &&
+                          !_dynamicContextsTouched) {
+                        _dynamicContexts = {
+                          ...FilterStore.defaults.dynamicContexts,
+                        };
+                        _dynamicContextsTouched = true;
+                      }
                       _targets.add(target);
                     } else {
                       _targets.remove(target);

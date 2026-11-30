@@ -33,8 +33,12 @@ class HideDefaults {
     return HideDefaults(
       targets: targets.isEmpty ? initial.targets : targets,
       action: action,
-      videoContexts: videos.isEmpty ? initial.videoContexts : videos,
-      dynamicContexts: dynamics.isEmpty ? initial.dynamicContexts : dynamics,
+      videoContexts: json['videoContexts'] is List
+          ? videos
+          : initial.videoContexts,
+      dynamicContexts: json['dynamicContexts'] is List
+          ? dynamics
+          : initial.dynamicContexts,
     );
   }
 
