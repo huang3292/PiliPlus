@@ -137,7 +137,6 @@ abstract final class SettingBoxKey {
       optTabletNav = 'optTabletNav',
       banWordForDyn = 'banWordForDyn',
       filterRules = 'filterRules',
-      filterRulesMigrated = 'filterRulesMigrated',
       filterRulesBackup = 'filterRulesBackup',
       filterRulesLegacyBackup = 'filterRulesLegacyBackup',
       hideDefaultMode = 'hideDefaultMode',

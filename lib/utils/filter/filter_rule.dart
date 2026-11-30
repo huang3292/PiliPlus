@@ -33,9 +33,9 @@ enum FilterTarget {
 
 /// 隐藏之后条目怎么显示。条目始终保留在列表里，只有 [remove] 才真的丢掉。
 enum FilterAction {
-  placeholder('显示占位卡片'),
+  placeholder('占位遮罩'),
   collapse('折叠成一行'),
-  remove('直接移除');
+  remove('完全隐藏');
 
   const FilterAction(this.label);
   final String label;

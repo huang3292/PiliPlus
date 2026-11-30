@@ -120,8 +120,7 @@ class FilterRulesController extends GetxController {
     final knownUids = FilterStore.activeExempts.map((e) => e.uid).toSet();
     var importedExemptCount = 0;
     for (final exempt in incoming.exempts) {
-      if (exempt.accountMid != null &&
-          exempt.accountMid != Accounts.main.mid) {
+      if (exempt.accountMid != null && exempt.accountMid != Accounts.main.mid) {
         continue;
       }
       if (knownUids.add(exempt.uid)) {

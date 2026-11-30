@@ -66,7 +66,8 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
     _videoContextsTouched = widget.rule.videoContexts != null;
     _dynamicContextsTouched = widget.rule.dynamicContexts != null;
     if (!_videoContextsTouched) _videoContexts.addAll(VideoContext.values);
-    if (!_dynamicContextsTouched) _dynamicContexts.addAll(DynamicContext.values);
+    if (!_dynamicContextsTouched)
+      _dynamicContexts.addAll(DynamicContext.values);
     _sampleController.addListener(_onSampleChanged);
   }
 
@@ -140,9 +141,9 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
         value: current,
         values: const [
           (followDefault, '跟随范围默认'),
-          (1, '显示占位卡片'),
+          (1, '占位遮罩'),
           (2, '折叠成一行'),
-          (3, '直接移除'),
+          (3, '完全隐藏'),
         ],
       ),
     );
@@ -214,8 +215,7 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
                 ),
               if (_targets.contains(FilterTarget.video)) ...[
                 _label('视频生效场景'),
-                if (!_videoContextsTouched)
-                  _note('旧规则当前默认全部视频场景；改动后只生效勾选场景'),
+                if (!_videoContextsTouched) _note('旧规则当前默认全部视频场景；改动后只生效勾选场景'),
                 for (final context in VideoContext.values)
                   CheckboxListTile(
                     dense: true,
@@ -237,8 +237,7 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
               ],
               if (_targets.contains(FilterTarget.dyn)) ...[
                 _label('动态生效场景'),
-                if (!_dynamicContextsTouched)
-                  _note('旧规则当前默认全部动态场景；改动后只生效勾选场景'),
+                if (!_dynamicContextsTouched) _note('旧规则当前默认全部动态场景；改动后只生效勾选场景'),
                 for (final context in DynamicContext.values)
                   CheckboxListTile(
                     dense: true,

@@ -101,11 +101,11 @@ void main() {
       );
       expect(
         engine([
-          rule(
-            FilterTarget.video,
-            cond(FilterField.uid, FilterOp.equals, ['12345']),
-          ),
-        ])
+              rule(
+                FilterTarget.video,
+                cond(FilterField.uid, FilterOp.equals, ['12345']),
+              ),
+            ])
             .decide(
               target: FilterTarget.video,
               subject: video,
@@ -209,9 +209,9 @@ void main() {
       );
       expect(
         engine(
-          rules,
-          exempts: const [FilterExempt(id: 1, uid: 12345)],
-        )
+              rules,
+              exempts: const [FilterExempt(id: 1, uid: 12345)],
+            )
             .decide(
               target: FilterTarget.reply,
               subject: reply,
@@ -954,7 +954,9 @@ void main() {
           FilterRule(
             id: 1,
             targets: const {FilterTarget.video, FilterTarget.dyn},
-            conditions: [cond(FilterField.uid, FilterOp.equals, ['1'])],
+            conditions: [
+              cond(FilterField.uid, FilterOp.equals, ['1']),
+            ],
             videoContexts: const {VideoContext.search, VideoContext.space},
             dynamicContexts: const {DynamicContext.search},
           ),
@@ -977,7 +979,11 @@ void main() {
           {
             'targets': ['video', 'dyn'],
             'conditions': [
-              {'field': 'uid', 'op': 'equals', 'values': ['1']},
+              {
+                'field': 'uid',
+                'op': 'equals',
+                'values': ['1'],
+              },
             ],
           },
         ],

@@ -28,17 +28,25 @@ class HideDefaults {
     final targets = _values(json['targets'], FilterTarget.values);
     final videos = _values(json['videoContexts'], VideoContext.values);
     final dynamics = _values(json['dynamicContexts'], DynamicContext.values);
-    final action = FilterAction.parse(json['action']) ??
-        FilterAction.collapse;
+    final action = FilterAction.parse(json['action']) ?? FilterAction.collapse;
+    final resolvedTargets = targets.isEmpty ? initial.targets : targets;
+    final resolvedVideos =
+        resolvedTargets.contains(FilterTarget.video) && videos.isEmpty
+        ? initial.videoContexts
+        : json['videoContexts'] is List
+        ? videos
+        : initial.videoContexts;
+    final resolvedDynamics =
+        resolvedTargets.contains(FilterTarget.dyn) && dynamics.isEmpty
+        ? initial.dynamicContexts
+        : json['dynamicContexts'] is List
+        ? dynamics
+        : initial.dynamicContexts;
     return HideDefaults(
-      targets: targets.isEmpty ? initial.targets : targets,
+      targets: resolvedTargets,
       action: action,
-      videoContexts: json['videoContexts'] is List
-          ? videos
-          : initial.videoContexts,
-      dynamicContexts: json['dynamicContexts'] is List
-          ? dynamics
-          : initial.dynamicContexts,
+      videoContexts: resolvedVideos,
+      dynamicContexts: resolvedDynamics,
     );
   }
 

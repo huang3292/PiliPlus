@@ -190,8 +190,7 @@ Future<bool> _performHide(
                         HideUndoResult.undone => '已撤销这次本地隐藏',
                         HideUndoResult.onlyExemptRestored =>
                           '规则后来被改过，没有回滚；这次移除的例外已单独恢复',
-                        HideUndoResult.blocked =>
-                          '规则或名单后来被改过，为避免覆盖你的修改，没有自动撤销',
+                        HideUndoResult.blocked => '规则或名单后来被改过，为避免覆盖你的修改，没有自动撤销',
                       },
                     ),
                   ),
@@ -294,7 +293,8 @@ class _BlockUserDialogState extends State<_BlockUserDialog> {
                   contentPadding: EdgeInsets.zero,
                   title: Text('仅隐藏本条', style: theme.textTheme.bodyMedium),
                   value: _itemOnly,
-                  onChanged: (value) => setState(() => _itemOnly = value ?? false),
+                  onChanged: (value) =>
+                      setState(() => _itemOnly = value ?? false),
                 ),
               if (!_itemOnly)
                 HideSettingsForm(

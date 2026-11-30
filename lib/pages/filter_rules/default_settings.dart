@@ -1,7 +1,6 @@
 import 'package:PiliPlus/pages/filter_rules/hide_settings_form.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/filter/filter_store.dart';
-import 'package:PiliPlus/utils/filter/hide_defaults.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 

@@ -615,8 +615,7 @@ abstract final class FilterStore {
         exempts: [..._config.exempts]
           ..removeWhere(
             (exempt) =>
-                exempt.uid == uid &&
-                exempt.matchesAccount(Accounts.main.mid),
+                exempt.uid == uid && exempt.matchesAccount(Accounts.main.mid),
           ),
       ),
     );

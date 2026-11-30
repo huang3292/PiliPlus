@@ -42,15 +42,8 @@ jobs:
         run: |
           mapfile -t files < <(git diff --name-only origin/main...HEAD -- '*.dart')
           if [ "${#files[@]}" -gt 0 ]; then
-            dart format "${files[@]}"
+            dart format --output=none --set-exit-if-changed "${files[@]}"
           fi
-          git diff --binary -- '*.dart' > format.patch
-
-      - name: Upload formatting patch
-        uses: actions/upload-artifact@v4
-        with:
-          name: dart-format-patch
-          path: format.patch
 
       # 作业日志需要登录才能看，这里把分析结果逐行写成注解，用公开 API 就能读到。
       - name: Analyze

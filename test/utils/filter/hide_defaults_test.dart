@@ -39,4 +39,13 @@ void main() {
     expect(decoded.videoContexts, HideDefaults.initial.videoContexts);
     expect(decoded.dynamicContexts, HideDefaults.initial.dynamicContexts);
   });
+
+  test('范围包含视频但场景损坏时回退到初始场景', () {
+    final decoded = HideDefaults.fromJson({
+      'targets': ['video'],
+      'action': 'collapse',
+      'videoContexts': ['nope'],
+    });
+    expect(decoded.videoContexts, HideDefaults.initial.videoContexts);
+  });
 }
