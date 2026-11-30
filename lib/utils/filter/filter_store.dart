@@ -54,7 +54,12 @@ abstract final class FilterStore {
       .toList(growable: false);
 
   static Future<void> load() async {
-    _loadDefaults();
+    var legacyDefaultReset = false;
+    try {
+      legacyDefaultReset = await _loadDefaults();
+    } on Object {
+      _defaults = HideDefaults.initial;
+    }
     try {
       _config = await _migrate();
     } on Object {
@@ -62,17 +67,32 @@ abstract final class FilterStore {
         warnings: const ['隐藏规则加载失败，已保留原始数据并按空规则启动'],
       );
     }
+    if (legacyDefaultReset) {
+      _config = _config.copyWith(
+        warnings: [
+          ..._config.warnings,
+          '旧版默认隐藏方式已升级为默认全部范围；如需仅本条或当前范围，请在自定义隐藏中选择',
+        ],
+      );
+    }
     _refresh();
   }
 
-  static void _loadDefaults() {
+  static Future<bool> _loadDefaults() async {
     final raw = GStorage.setting.get(
       SettingBoxKey.hideDefaults,
       defaultValue: '',
     );
     if (raw is! String || raw.trim().isEmpty) {
       _defaults = HideDefaults.initial;
-      return;
+      final legacyMode = GStorage.setting.get(
+        SettingBoxKey.hideDefaultMode,
+      );
+      if (legacyMode == 'item' || legacyMode == 'current') {
+        await saveDefaults(HideDefaults.initial);
+        return true;
+      }
+      return false;
     }
     try {
       final decoded = _tryJson(raw);
@@ -82,6 +102,7 @@ abstract final class FilterStore {
     } on Object {
       _defaults = HideDefaults.initial;
     }
+    return false;
   }
 
   static Future<void> saveDefaults(HideDefaults defaults) async {
@@ -367,14 +388,12 @@ abstract final class FilterStore {
             conditions: previous.conditions,
             action: action ?? previous.action,
             source: previous.source,
-            videoContexts: _mergeContexts(
-              previous.videoContexts,
-              videoContexts,
-            ),
-            dynamicContexts: _mergeContexts(
-              previous.dynamicContexts,
-              dynamicContexts,
-            ),
+            videoContexts: previous.targets.contains(FilterTarget.video)
+                ? _mergeContexts(previous.videoContexts, videoContexts)
+                : videoContexts,
+            dynamicContexts: previous.targets.contains(FilterTarget.dyn)
+                ? _mergeContexts(previous.dynamicContexts, dynamicContexts)
+                : dynamicContexts,
           );
     final changed = previous == null || !_sameRule(previous, post);
     if (created) {

@@ -156,7 +156,11 @@ Future<bool> _performHide(
       res.toast();
     } else {
       officialAdded = true;
-      await FilterStore.addOfficialBlacklist(uid, name: nickname ?? '');
+      await FilterStore.addOfficialBlacklist(
+        uid,
+        name: nickname ?? '',
+        accountMid: Accounts.main.mid,
+      );
     }
   }
 
