@@ -24,8 +24,10 @@ Map<String, dynamic> oldRule({
   };
 }
 
-FilterConfig migrate(List<Map<String, dynamic>> rules, {List exempts = const []}) =>
-    FilterMigration.v1({'rules': rules, 'exempts': exempts})!;
+FilterConfig migrate(
+  List<Map<String, dynamic>> rules, {
+  List exempts = const [],
+}) => FilterMigration.v1({'rules': rules, 'exempts': exempts})!;
 
 void main() {
   group('旧规则搬到 v2', () {
@@ -39,7 +41,11 @@ void main() {
         ['评论正文 包含 剧透', '视频标题 包含 剧透', '动态正文 包含 剧透'],
       );
       expect(config.rules.map((rule) => rule.id).toList(), [1, 2, 3]);
-      expect(config.rules.map((rule) => rule.targets.length).toList(), [1, 1, 1]);
+      expect(config.rules.map((rule) => rule.targets.length).toList(), [
+        1,
+        1,
+        1,
+      ]);
       expect(config.rules[2].conditions.single.matchOrig, isTrue);
       expect(config.warnings, isEmpty);
     });
@@ -47,8 +53,19 @@ void main() {
     test('旧的「排除词」搬成同一条规则里的「不包含」', () {
       final config = migrate([
         oldRule(value: '广告', except: '游戏广告'),
-        oldRule(targets: const ['video'], field: 'nickname', value: '小', except: '小心'),
-        oldRule(targets: const ['video'], field: 'uid', match: 'equals', value: '123', except: '321'),
+        oldRule(
+          targets: const ['video'],
+          field: 'nickname',
+          value: '小',
+          except: '小心',
+        ),
+        oldRule(
+          targets: const ['video'],
+          field: 'uid',
+          match: 'equals',
+          value: '123',
+          except: '321',
+        ),
       ]);
       expect(config.rules[0].conditions, hasLength(2));
       expect(config.rules[0].conditions.last.op, FilterOp.notContains);
@@ -69,8 +86,14 @@ void main() {
         config.rules.map((rule) => rule.summary).toList(),
         ['认证状态 属于 无认证', '认证状态 属于 个人认证', '认证状态 属于 机构认证'],
       );
-      expect(config.rules.singleWhere((rule) => rule.conditions.first.values.first == '1')
-          .conditions.first.field, FilterField.official);
+      expect(
+        config.rules
+            .singleWhere((rule) => rule.conditions.first.values.first == '1')
+            .conditions
+            .first
+            .field,
+        FilterField.official,
+      );
       expect(config.warnings, hasLength(1));
       expect(config.warnings.single, contains('认证状态'));
     });
@@ -106,7 +129,13 @@ void main() {
     test('搬不动的旧范围只提示，不硬套字段', () {
       final config = migrate([
         oldRule(targets: const ['danmaku'], value: '剧透'),
-        oldRule(id: 2, targets: const ['search'], field: 'level', match: 'lessThan', value: '2'),
+        oldRule(
+          id: 2,
+          targets: const ['search'],
+          field: 'level',
+          match: 'lessThan',
+          value: '2',
+        ),
       ]);
       expect(config.rules, isEmpty);
       expect(config.warnings, hasLength(2));
@@ -150,7 +179,12 @@ void main() {
     test('旧数据里的容器类型坏了也不会抛', () {
       final config = FilterMigration.v1({
         'rules': [
-          {'targets': 'reply', 'field': 'content', 'match': 'contains', 'value': 'x'},
+          {
+            'targets': 'reply',
+            'field': 'content',
+            'match': 'contains',
+            'value': 'x',
+          },
         ],
         'exempts': 'nope',
       })!;
@@ -163,7 +197,10 @@ void main() {
       final config = migrate([
         oldRule(field: 'uid', match: 'regex', value: '^123'),
       ]);
-      expect(config.rules.single.conditions.single.field, FilterField.uidPattern);
+      expect(
+        config.rules.single.conditions.single.field,
+        FilterField.uidPattern,
+      );
       expect(config.rules.single.conditions.single.op, FilterOp.matches);
     });
 
@@ -178,7 +215,9 @@ void main() {
     });
 
     test('搬完的规则能直接跑起来', () {
-      final config = migrate([oldRule(targets: const ['reply'], value: '剧透')]);
+      final config = migrate([
+        oldRule(targets: const ['reply'], value: '剧透'),
+      ]);
       final decision = FilterEngine(config).decide(
         target: FilterTarget.reply,
         subject: const FilterSubject(uid: 1, replyContent: '前面有剧透'),

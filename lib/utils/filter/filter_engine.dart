@@ -100,15 +100,11 @@ class FilterDecision {
   /// 给人看的说明，用来回答「这条为什么被藏了」。
   final String reason;
 
-  /// 规则需要当前接口没给的用户资料；本期没有这种字段，保留给后续批次。
-  final bool needsUserInfo;
-
   const FilterDecision._({
     this.action,
     this.rule,
     this.source,
     this.reason = '',
-    this.needsUserInfo = false,
   });
 
   const FilterDecision.pass() : this._();
@@ -118,13 +114,11 @@ class FilterDecision {
     FilterRule? rule,
     required FilterSource source,
     required String reason,
-    bool needsUserInfo = false,
   }) => FilterDecision._(
     action: action,
     rule: rule,
     source: source,
     reason: reason,
-    needsUserInfo: needsUserInfo,
   );
 
   bool get isHidden => action != null;
@@ -262,7 +256,8 @@ class FilterEngine {
       final rawOrig = subject.dynOrigText;
       final orig = rawOrig == null || rawOrig.isEmpty ? null : rawOrig;
       if (text == null && orig == null) return false;
-      final negative = condition.op == FilterOp.notContains ||
+      final negative =
+          condition.op == FilterOp.notContains ||
           condition.op == FilterOp.notEquals ||
           condition.op == FilterOp.notMatches;
       if (negative) {
@@ -278,15 +273,21 @@ class FilterEngine {
       FilterFieldKind.text => _hitsText(condition, value as String),
       FilterFieldKind.number => _hitsNumber(condition, value as int),
       FilterFieldKind.choice => _hitsCode(condition, (value as int).toString()),
-      FilterFieldKind.toggle =>
-        _codeEquals(condition, (value as bool) ? '1' : '0'),
+      FilterFieldKind.toggle => _codeEquals(
+        condition,
+        (value as bool) ? '1' : '0',
+      ),
       FilterFieldKind.list => false,
     };
   }
 
   bool _hitsText(FilterCondition condition, String text) {
-    if (condition.op == FilterOp.matches || condition.op == FilterOp.notMatches) {
-      final regExp = _regExpFor(condition.values.first, condition.caseSensitive);
+    if (condition.op == FilterOp.matches ||
+        condition.op == FilterOp.notMatches) {
+      final regExp = _regExpFor(
+        condition.values.first,
+        condition.caseSensitive,
+      );
       if (regExp == null) return false;
       final matched = regExp.hasMatch(text);
       return condition.op == FilterOp.matches ? matched : !matched;

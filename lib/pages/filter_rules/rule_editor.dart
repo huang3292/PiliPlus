@@ -72,8 +72,7 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
     final fields = FilterField.values
         .where((field) => field.userVisible)
         .where(
-          (field) => _targets.isEmpty ||
-              _targets.every(field.availableFor),
+          (field) => _targets.isEmpty || _targets.every(field.availableFor),
         )
         .toList(growable: false);
     return fields;
@@ -221,7 +220,8 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
                         ),
                         IconButton(
                           tooltip: '删除条件',
-                          onPressed: () => setState(() => _conditions.removeAt(i)),
+                          onPressed: () =>
+                              setState(() => _conditions.removeAt(i)),
                           icon: const Icon(Icons.delete_outline, size: 19),
                         ),
                       ],
@@ -263,7 +263,8 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
     );
   }
 
-  bool get _canPreview => _conditions.isNotEmpty &&
+  bool get _canPreview =>
+      _conditions.isNotEmpty &&
       _conditions.every(
         (condition) =>
             condition.field.kind != FilterFieldKind.choice &&
@@ -342,9 +343,7 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
   }) {
     return TextField(
       controller: controller,
-      inputFormatters: digits
-          ? [FilteringTextInputFormatter.digitsOnly]
-          : null,
+      inputFormatters: digits ? [FilteringTextInputFormatter.digitsOnly] : null,
       keyboardType: digits ? TextInputType.number : null,
       style: const TextStyle(fontSize: 14),
       decoration: InputDecoration(
@@ -403,9 +402,10 @@ class _ConditionEditorDialogState extends State<_ConditionEditorDialog> {
     FilterFieldKind.choice ||
     FilterFieldKind.toggle ||
     FilterFieldKind.list => _options,
-    _ => _op == FilterOp.between
-        ? [_valueController.text.trim(), _upperController.text.trim()]
-        : [_valueController.text.trim()],
+    _ =>
+      _op == FilterOp.between
+          ? [_valueController.text.trim(), _upperController.text.trim()]
+          : [_valueController.text.trim()],
   };
 
   String? get _problem => _condition.problem();
@@ -622,9 +622,10 @@ class _ConditionEditorDialogState extends State<_ConditionEditorDialog> {
         FilterField.level => '0 到 6',
         FilterField.uidLength => '例如：9',
         FilterField.uid || FilterField.itemId => '例如：12345',
-        _ => _op == FilterOp.matches || _op == FilterOp.notMatches
-            ? r'例如：剧透.+(第\d+集)?'
-            : '要匹配的内容',
+        _ =>
+          _op == FilterOp.matches || _op == FilterOp.notMatches
+              ? r'例如：剧透.+(第\d+集)?'
+              : '要匹配的内容',
       },
       digits: _field.kind == FilterFieldKind.number,
     );
@@ -657,9 +658,7 @@ class _ConditionEditorDialogState extends State<_ConditionEditorDialog> {
   }) {
     return TextField(
       controller: controller,
-      inputFormatters: digits
-          ? [FilteringTextInputFormatter.digitsOnly]
-          : null,
+      inputFormatters: digits ? [FilteringTextInputFormatter.digitsOnly] : null,
       keyboardType: digits ? TextInputType.number : null,
       style: const TextStyle(fontSize: 14),
       decoration: InputDecoration(

@@ -30,10 +30,10 @@ import 'package:PiliPlus/models_new/video/video_shot/data.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/app_sign.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
+import 'package:PiliPlus/utils/filter/filter_store.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/recommend_filter.dart';
 import 'package:PiliPlus/utils/request_utils.dart';
-import 'package:PiliPlus/utils/filter/filter_store.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/subtitle_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
@@ -187,8 +187,7 @@ abstract final class VideoHttp {
     }
   }
 
-  /// 热门/排行的条目：命中质量阈值的不进列表，命中隐藏规则的保留下来，
-  /// 卡片按当前规则渲染。时长阈值老代码就没用在热门/排行上，继续保持不用。
+  /// 热门/排行不使用时长阈值。
   static HotVideoItemModel? _hotWithMark(dynamic i) {
     final item = HotVideoItemModel.fromJson(i);
     item.filterZone = item.tname;

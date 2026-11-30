@@ -24,8 +24,9 @@ enum FilterTarget {
       FilterField.values.where((field) => field.availableFor(this)).toList();
 
   /// 未单独设置动作时，该范围默认怎么显示。
-  FilterAction get defaultAction =>
-      this == FilterTarget.reply ? FilterAction.collapse : FilterAction.placeholder;
+  FilterAction get defaultAction => this == FilterTarget.reply
+      ? FilterAction.collapse
+      : FilterAction.placeholder;
 
   static FilterTarget? parse(Object? value) => _parse(values, value);
 }
@@ -113,8 +114,14 @@ enum FilterField {
     {FilterTarget.reply, FilterTarget.video, FilterTarget.dyn},
   ),
   level('用户等级', FilterFieldKind.number, {FilterTarget.reply}),
-  official('认证状态', FilterFieldKind.choice, {FilterTarget.reply, FilterTarget.dyn}),
-  vipType('大会员类型', FilterFieldKind.choice, {FilterTarget.reply, FilterTarget.dyn}),
+  official('认证状态', FilterFieldKind.choice, {
+    FilterTarget.reply,
+    FilterTarget.dyn,
+  }),
+  vipType('大会员类型', FilterFieldKind.choice, {
+    FilterTarget.reply,
+    FilterTarget.dyn,
+  }),
   vipEffective(
     '有效大会员',
     FilterFieldKind.toggle,
@@ -296,9 +303,7 @@ class FilterCondition {
         }
         return null;
       case FilterFieldKind.toggle:
-        return values.first == '0' || values.first == '1'
-            ? null
-            : '只能选是或否';
+        return values.first == '0' || values.first == '1' ? null : '只能选是或否';
       case FilterFieldKind.list:
         for (final value in values) {
           final uid = int.tryParse(value);
@@ -322,16 +327,15 @@ class FilterCondition {
 
   String describe() {
     final matched = switch (field.kind) {
-      FilterFieldKind.choice ||
-      FilterFieldKind.toggle => values
-          .map((value) => FilterField.optionLabel(field, value))
-          .join('、'),
+      FilterFieldKind.choice || FilterFieldKind.toggle =>
+        values.map((value) => FilterField.optionLabel(field, value)).join('、'),
       FilterFieldKind.list => values.join('、'),
-      _ => op == FilterOp.between
-          ? '${values.first}~${values.last}'
-          : op == FilterOp.matches || op == FilterOp.notMatches
-          ? '/${values.first}/'
-          : values.first,
+      _ =>
+        op == FilterOp.between
+            ? '${values.first}~${values.last}'
+            : op == FilterOp.matches || op == FilterOp.notMatches
+            ? '/${values.first}/'
+            : values.first,
     };
     return '${field.label} ${op.label} $matched';
   }
@@ -430,7 +434,8 @@ class FilterRule {
   /// 这条规则是否可能盯着某个 UID，用于例外冲突提示。
   bool targetsUid(int uid) {
     for (final condition in conditions) {
-      if (condition.field == FilterField.uidPattern && condition.values.isNotEmpty) {
+      if (condition.field == FilterField.uidPattern &&
+          condition.values.isNotEmpty) {
         try {
           final matched = RegExp(
             condition.values.first,
@@ -487,14 +492,15 @@ class FilterRule {
   /// 规则里只要有一个字段在该范围不可用，这个范围就不能留。
   Set<FilterTarget> supportedTargets() => targets
       .where(
-        (target) => conditions.every((condition) => condition.field.availableFor(target)),
+        (target) => conditions.every(
+          (condition) => condition.field.availableFor(target),
+        ),
       )
       .toSet();
 
   /// 设置页展示用的一行摘要。
-  String get summary => conditions
-      .map((condition) => condition.describe())
-      .join(' 且 ');
+  String get summary =>
+      conditions.map((condition) => condition.describe()).join(' 且 ');
 
   String get actionLabel => action?.label ?? '跟随范围默认';
 
@@ -510,10 +516,7 @@ class FilterRule {
   static FilterRule? fromJson(Map<dynamic, dynamic> json) {
     final rawTargets = json['targets'];
     final targets = rawTargets is List
-        ? rawTargets
-              .map(FilterTarget.parse)
-              .whereType<FilterTarget>()
-              .toSet()
+        ? rawTargets.map(FilterTarget.parse).whereType<FilterTarget>().toSet()
         : <FilterTarget>{};
     if (targets.isEmpty) return null;
     final conditions = _conditions(json['conditions']);
@@ -638,7 +641,8 @@ class FilterConfig {
   Map<String, dynamic> toJson() => {
     'version': version,
     'rules': rules.map((e) => e.toJson()).toList(),
-    if (exempts.isNotEmpty) 'manualExceptions': exempts.map((e) => e.toJson()).toList(),
+    if (exempts.isNotEmpty)
+      'manualExceptions': exempts.map((e) => e.toJson()).toList(),
     if (officialBlacklist.isNotEmpty)
       'officialBlacklist': officialBlacklist.map((e) => e.toJson()).toList(),
     if (officialAccountMid != null) 'officialAccountMid': officialAccountMid,
@@ -652,7 +656,10 @@ class FilterConfig {
   static FilterConfig fromJson(Map<dynamic, dynamic> json) {
     final warnings = <String>[];
     List<Map<dynamic, dynamic>> maps(Object? raw) => raw is List
-        ? raw.whereType<Map>().map((e) => Map<dynamic, dynamic>.from(e)).toList()
+        ? raw
+              .whereType<Map>()
+              .map((e) => Map<dynamic, dynamic>.from(e))
+              .toList()
         : const [];
 
     final rules = <FilterRule>[];

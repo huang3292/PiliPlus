@@ -142,22 +142,24 @@ abstract final class FilterMigration {
       final preferredId = raw['id'] is int ? raw['id'] as int : null;
       final rawTargets = raw['targets'];
       final targets = rawTargets is List
-          ? rawTargets
-                .map(FilterTarget.parse)
-                .whereType<FilterTarget>()
-                .toSet()
+          ? rawTargets.map(FilterTarget.parse).whereType<FilterTarget>().toSet()
           : <FilterTarget>{};
       final field = raw['field'];
       final match = raw['match'];
       final value = raw['value'];
-      if (targets.isEmpty || field is! String || match is! String || value is! String) {
+      if (targets.isEmpty ||
+          field is! String ||
+          match is! String ||
+          value is! String) {
         warnings.add('有一条旧规则读不出来，已跳过');
         continue;
       }
       if (value.isEmpty) continue;
 
       if (field == 'fans' || field == 'following') {
-        warnings.add('「${field == 'fans' ? '粉丝数' : '关注数'}」规则已取消，原值「$value」留在备份里');
+        warnings.add(
+          '「${field == 'fans' ? '粉丝数' : '关注数'}」规则已取消，原值「$value」留在备份里',
+        );
         continue;
       }
 
@@ -208,7 +210,9 @@ abstract final class FilterMigration {
             .where((target) => condition.field.availableFor(target))
             .toSet();
         if (supported.isEmpty) {
-          warnings.add('「${condition.field.label}」在 ${_targetLabels(targets)} 里取不到数据，已跳过');
+          warnings.add(
+            '「${condition.field.label}」在 ${_targetLabels(targets)} 里取不到数据，已跳过',
+          );
           continue;
         }
         rules.add(
@@ -233,7 +237,8 @@ abstract final class FilterMigration {
 
     final exempts = <FilterExempt>[];
     final rawExempts = json['exempts'];
-    for (final raw in (rawExempts is List ? rawExempts : const []).whereType<Map>()) {
+    for (final raw
+        in (rawExempts is List ? rawExempts : const []).whereType<Map>()) {
       final field = raw['field'];
       final value = raw['value'];
       if (field == 'uid' && value is String) {
@@ -296,7 +301,8 @@ abstract final class FilterMigration {
           caseSensitive: caseSensitive,
         );
       case 'uid':
-        final numeric = op == FilterOp.equals ||
+        final numeric =
+            op == FilterOp.equals ||
             op == FilterOp.lt ||
             op == FilterOp.lte ||
             op == FilterOp.gt ||
@@ -326,7 +332,9 @@ abstract final class FilterMigration {
       case 'level':
         final number = int.tryParse(value.trim());
         if (number == null) return null;
-        final target = field == 'uidLength' ? FilterField.uidLength : FilterField.level;
+        final target = field == 'uidLength'
+            ? FilterField.uidLength
+            : FilterField.level;
         return FilterCondition(
           field: target,
           op: op == FilterOp.equals ? FilterOp.equals : op,

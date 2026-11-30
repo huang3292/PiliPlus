@@ -73,7 +73,10 @@ abstract final class FilterStore {
 
   /// 读旧数据 → 当前版本。任何一份原始字符串在改写前都先备份一份。
   static Future<FilterConfig> _migrate() async {
-    final raw = GStorage.setting.get(SettingBoxKey.filterRules, defaultValue: '');
+    final raw = GStorage.setting.get(
+      SettingBoxKey.filterRules,
+      defaultValue: '',
+    );
     var config = FilterConfig.empty;
     var changed = false;
     var persistAllowed = true;
@@ -108,7 +111,8 @@ abstract final class FilterStore {
               : 1;
           if (version < FilterConfig.currentVersion) {
             await backup(SettingBoxKey.filterRulesBackup, raw, overwrite: true);
-            config = FilterMigration.v1(decoded) ??
+            config =
+                FilterMigration.v1(decoded) ??
                 FilterConfig(
                   warnings: const ['旧规则迁移失败，原始内容已备份，按空规则处理'],
                 );
@@ -116,7 +120,11 @@ abstract final class FilterStore {
           } else {
             config = FilterConfig.fromJson(decoded);
             if (config.warnings.isNotEmpty) {
-              await backup(SettingBoxKey.filterRulesBackup, raw, overwrite: true);
+              await backup(
+                SettingBoxKey.filterRulesBackup,
+                raw,
+                overwrite: true,
+              );
             }
           }
         }
@@ -136,7 +144,8 @@ abstract final class FilterStore {
         },
     };
     final legacy = FilterMigration.mergeLegacy(config, legacyValues);
-    if (legacy.changed && legacyValues.values.any((value) => value.isNotEmpty)) {
+    if (legacy.changed &&
+        legacyValues.values.any((value) => value.isNotEmpty)) {
       await backup(
         SettingBoxKey.filterRulesLegacyBackup,
         jsonEncode(legacyValues),
@@ -252,7 +261,10 @@ abstract final class FilterStore {
     await save(_config.copyWith(rules: rules));
   }
 
-  static Future<void> setAction(FilterTarget target, FilterAction? action) async {
+  static Future<void> setAction(
+    FilterTarget target,
+    FilterAction? action,
+  ) async {
     final display = {..._config.display};
     if (action == null || action == target.defaultAction) {
       display.remove(target);
@@ -385,7 +397,8 @@ abstract final class FilterStore {
     }
 
     final exempt = transaction.previousExempt;
-    final exemptRestored = exempt != null &&
+    final exemptRestored =
+        exempt != null &&
         !isExempt(exempt.uid) &&
         _sameExempts(_config.exempts, transaction.exemptsAfter);
     if (ruleUndone) await save(_config.copyWith(rules: rules));
@@ -403,7 +416,9 @@ abstract final class FilterStore {
   static bool _sameExempts(List<FilterExempt> a, List<FilterExempt> b) {
     if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {
-      if (a[i].id != b[i].id || a[i].uid != b[i].uid || a[i].name != b[i].name) {
+      if (a[i].id != b[i].id ||
+          a[i].uid != b[i].uid ||
+          a[i].name != b[i].name) {
         return false;
       }
     }
@@ -451,7 +466,8 @@ abstract final class FilterStore {
     bool replace = false,
   }) async {
     final account = accountMid ?? _config.officialAccountMid;
-    final reset = replace ||
+    final reset =
+        replace ||
         (accountMid != null && accountMid != _config.officialAccountMid);
     final merged = reset ? <FilterExempt>[] : [..._config.officialBlacklist];
     final known = merged.map((entry) => entry.uid).toSet();
@@ -506,9 +522,10 @@ abstract final class FilterStore {
   static Future<void> removeExempt(int uid) async {
     await save(
       _config.copyWith(
-        exempts: [..._config.exempts]..removeWhere(
-          (exempt) => exempt.uid == uid,
-        ),
+        exempts: [..._config.exempts]
+          ..removeWhere(
+            (exempt) => exempt.uid == uid,
+          ),
       ),
     );
   }

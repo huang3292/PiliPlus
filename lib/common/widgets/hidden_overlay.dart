@@ -5,8 +5,6 @@ import 'package:material_ui/material_ui.dart';
 /// 点一下只展开这一条，不会解除规则；列表的分页、计数都按「条目还在」处理。
 class HiddenOverlay extends StatefulWidget {
   final Widget child;
-
-  /// 卡片上写的那句话，例如「已隐藏视频」。
   final String label;
   final FilterDecision decision;
 
@@ -39,7 +37,10 @@ class _HiddenOverlayState extends State<HiddenOverlay> {
               onTap: () => setState(() => _revealed = true),
               child: Center(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [

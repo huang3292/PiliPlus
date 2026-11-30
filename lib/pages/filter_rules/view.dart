@@ -109,14 +109,18 @@ class _FilterRulesPageState extends State<FilterRulesPage>
                   itemBuilder: (context, index) {
                     final rule = rules[index];
                     return ListTile(
-                      title: Text(rule.summary, style: theme.textTheme.bodyMedium),
+                      title: Text(
+                        rule.summary,
+                        style: theme.textTheme.bodyMedium,
+                      ),
                       subtitle: Text(_scopeText(rule, target)),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Switch(
                             value: rule.enabled,
-                            onChanged: (value) => _controller.toggle(rule, value),
+                            onChanged: (value) =>
+                                _controller.toggle(rule, value),
                           ),
                           IconButton(
                             icon: const Icon(Icons.edit_outlined),
@@ -264,7 +268,11 @@ class _FilterRulesPageState extends State<FilterRulesPage>
         id: _controller.nextId(),
         targets: {target},
         conditions: [
-          FilterCondition(field: field, op: allowedOps(field).first, values: const ['']),
+          FilterCondition(
+            field: field,
+            op: allowedOps(field).first,
+            values: const [''],
+          ),
         ],
       ),
       onSave: (rule) {

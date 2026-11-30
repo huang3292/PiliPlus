@@ -69,7 +69,10 @@ void main() {
   group('文本条件', () {
     test('包含默认忽略大小写', () {
       final decision = engine([
-        rule(FilterTarget.video, cond(FilterField.videoTitle, FilterOp.contains, ['hello'])),
+        rule(
+          FilterTarget.video,
+          cond(FilterField.videoTitle, FilterOp.contains, ['hello']),
+        ),
       ]).decide(target: FilterTarget.video, subject: video);
       expect(decision.isHidden, isTrue);
       expect(decision.action, FilterAction.placeholder);
@@ -107,8 +110,16 @@ void main() {
       // 「不包含」在接口没给正文时必须放行，否则整页都会被藏起来。
       expect(
         engine([
-          rule(FilterTarget.reply, cond(FilterField.replyContent, FilterOp.notContains, ['广告'])),
-        ]).decide(target: FilterTarget.reply, subject: const FilterSubject(uid: 1)).isHidden,
+              rule(
+                FilterTarget.reply,
+                cond(FilterField.replyContent, FilterOp.notContains, ['广告']),
+              ),
+            ])
+            .decide(
+              target: FilterTarget.reply,
+              subject: const FilterSubject(uid: 1),
+            )
+            .isHidden,
         isFalse,
       );
     });
@@ -124,7 +135,12 @@ void main() {
           ],
         ),
       ];
-      expect(engine(rules).decide(target: FilterTarget.reply, subject: reply).isHidden, isFalse);
+      expect(
+        engine(rules)
+            .decide(target: FilterTarget.reply, subject: reply)
+            .isHidden,
+        isFalse,
+      );
       expect(
         engine(rules)
             .decide(
@@ -138,7 +154,10 @@ void main() {
 
     test('写坏的正则既不隐藏也不抛', () {
       final decision = engine([
-        rule(FilterTarget.reply, cond(FilterField.replyContent, FilterOp.matches, ['('])),
+        rule(
+          FilterTarget.reply,
+          cond(FilterField.replyContent, FilterOp.matches, ['(']),
+        ),
       ]).decide(target: FilterTarget.reply, subject: reply);
       expect(decision.isHidden, isFalse);
       expect(FilterRule.isValidPattern('('), isFalse);
@@ -148,10 +167,9 @@ void main() {
 
   group('数值与枚举条件', () {
     test('等级支持比较与区间', () {
-      bool level(FilterOp op, List<String> values) =>
-          engine([rule(FilterTarget.reply, cond(FilterField.level, op, values))])
-              .decide(target: FilterTarget.reply, subject: reply)
-              .isHidden;
+      bool level(FilterOp op, List<String> values) => engine([
+        rule(FilterTarget.reply, cond(FilterField.level, op, values)),
+      ]).decide(target: FilterTarget.reply, subject: reply).isHidden;
       expect(level(FilterOp.lt, ['4']), isTrue);
       expect(level(FilterOp.gte, ['3']), isTrue);
       expect(level(FilterOp.between, ['2', '6']), isTrue);
@@ -161,19 +179,28 @@ void main() {
     test('UID 位数从 UID 本身推出来', () {
       expect(
         engine([
-          rule(FilterTarget.reply, cond(FilterField.uidLength, FilterOp.lt, ['6'])),
+          rule(
+            FilterTarget.reply,
+            cond(FilterField.uidLength, FilterOp.lt, ['6']),
+          ),
         ]).decide(target: FilterTarget.reply, subject: reply).isHidden,
         isTrue,
       );
     });
 
     test('UID 位数快捷条件按数值区间判定', () {
-      bool hidden(FilterOp op, List<String> values, int uid) => engine([
-        rule(FilterTarget.reply, cond(FilterField.uidLength, op, values)),
-      ]).decide(
-        target: FilterTarget.reply,
-        subject: FilterSubject(uid: uid),
-      ).isHidden;
+      bool hidden(FilterOp op, List<String> values, int uid) =>
+          engine([
+                rule(
+                  FilterTarget.reply,
+                  cond(FilterField.uidLength, op, values),
+                ),
+              ])
+              .decide(
+                target: FilterTarget.reply,
+                subject: FilterSubject(uid: uid),
+              )
+              .isHidden;
       expect(hidden(FilterOp.equals, ['5'], 12345), isTrue);
       expect(hidden(FilterOp.equals, ['5'], 123456), isFalse);
       expect(hidden(FilterOp.between, ['5', '6'], 123456), isTrue);
@@ -184,7 +211,10 @@ void main() {
     test('乱填的边界值不会隐藏任何东西', () {
       expect(
         engine([
-          rule(FilterTarget.reply, cond(FilterField.level, FilterOp.lt, ['很高'])),
+          rule(
+            FilterTarget.reply,
+            cond(FilterField.level, FilterOp.lt, ['很高']),
+          ),
         ]).decide(target: FilterTarget.reply, subject: reply).isHidden,
         isFalse,
       );
@@ -203,11 +233,16 @@ void main() {
     test('认证按接口口径：<0 无、0 个人、1 机构', () {
       bool official(int? type, List<String> values) =>
           engine([
-            rule(FilterTarget.reply, cond(FilterField.official, FilterOp.inList, values)),
-          ]).decide(
-            target: FilterTarget.reply,
-            subject: FilterSubject(uid: 1, officialType: type),
-          ).isHidden;
+                rule(
+                  FilterTarget.reply,
+                  cond(FilterField.official, FilterOp.inList, values),
+                ),
+              ])
+              .decide(
+                target: FilterTarget.reply,
+                subject: FilterSubject(uid: 1, officialType: type),
+              )
+              .isHidden;
       expect(official(-1, ['-1']), isTrue);
       expect(official(-7, ['-1']), isTrue);
       expect(official(0, ['-1']), isFalse);
@@ -219,14 +254,20 @@ void main() {
     test('有效大会员看 status，过期号不算', () {
       bool effective(List<String> values, {int? type, int? status}) =>
           engine([
-            rule(
-              FilterTarget.reply,
-              cond(FilterField.vipEffective, FilterOp.equals, values),
-            ),
-          ]).decide(
-            target: FilterTarget.reply,
-            subject: FilterSubject(uid: 1, vipType: type, vipStatus: status),
-          ).isHidden;
+                rule(
+                  FilterTarget.reply,
+                  cond(FilterField.vipEffective, FilterOp.equals, values),
+                ),
+              ])
+              .decide(
+                target: FilterTarget.reply,
+                subject: FilterSubject(
+                  uid: 1,
+                  vipType: type,
+                  vipStatus: status,
+                ),
+              )
+              .isHidden;
       expect(effective(['1'], type: 2, status: 1), isTrue);
       expect(effective(['1'], type: 2, status: 0), isFalse);
       expect(effective(['0'], type: 2, status: 0), isTrue);
@@ -237,12 +278,15 @@ void main() {
 
   group('UID 集合、条目 ID 与转发原文', () {
     test('UID 集合按列表成员判定', () {
-      bool hidden(FilterOp op, List<String> values, int uid) => engine([
-        rule(FilterTarget.reply, cond(FilterField.uidSet, op, values)),
-      ]).decide(
-        target: FilterTarget.reply,
-        subject: FilterSubject(uid: uid),
-      ).isHidden;
+      bool hidden(FilterOp op, List<String> values, int uid) =>
+          engine([
+                rule(FilterTarget.reply, cond(FilterField.uidSet, op, values)),
+              ])
+              .decide(
+                target: FilterTarget.reply,
+                subject: FilterSubject(uid: uid),
+              )
+              .isHidden;
       expect(hidden(FilterOp.inList, ['12345', '42'], 12345), isTrue);
       expect(hidden(FilterOp.inList, ['12345', '42'], 43), isFalse);
       expect(hidden(FilterOp.notInList, ['12345', '42'], 43), isTrue);
@@ -256,17 +300,21 @@ void main() {
         source: FilterSource.local,
       );
       expect(
-        engine([one]).decide(
-          target: FilterTarget.reply,
-          subject: const FilterSubject(replyId: 99, videoId: 100),
-        ).isHidden,
+        engine([one])
+            .decide(
+              target: FilterTarget.reply,
+              subject: const FilterSubject(replyId: 99, videoId: 100),
+            )
+            .isHidden,
         isTrue,
       );
       expect(
-        engine([one]).decide(
-          target: FilterTarget.video,
-          subject: const FilterSubject(replyId: 99, videoId: 100),
-        ).isHidden,
+        engine([one])
+            .decide(
+              target: FilterTarget.video,
+              subject: const FilterSubject(replyId: 99, videoId: 100),
+            )
+            .isHidden,
         isFalse,
       );
     });
@@ -301,27 +349,41 @@ void main() {
       );
       expect(
         engine([
-          rule(
-            FilterTarget.dyn,
-            FilterCondition(
-              field: FilterField.dynText,
-              op: FilterOp.notContains,
-              values: ['剧透'],
-            ),
-          ),
-        ]).decide(
-          target: FilterTarget.dyn,
-          subject: const FilterSubject(dynText: '', dynOrigText: ''),
-        ).isHidden,
+              rule(
+                FilterTarget.dyn,
+                FilterCondition(
+                  field: FilterField.dynText,
+                  op: FilterOp.notContains,
+                  values: ['剧透'],
+                ),
+              ),
+            ])
+            .decide(
+              target: FilterTarget.dyn,
+              subject: const FilterSubject(dynText: '', dynOrigText: ''),
+            )
+            .isHidden,
         isFalse,
       );
     });
 
     test('UID 集合和条目 ID 的校验', () {
-      expect(cond(FilterField.uidSet, FilterOp.inList, ['1', '0']).problem(), isNotNull);
-      expect(cond(FilterField.uidSet, FilterOp.inList, ['1', '2']).problem(), isNull);
-      expect(cond(FilterField.itemId, FilterOp.equals, ['0']).problem(), isNotNull);
-      expect(cond(FilterField.itemId, FilterOp.equals, ['99']).problem(), isNull);
+      expect(
+        cond(FilterField.uidSet, FilterOp.inList, ['1', '0']).problem(),
+        isNotNull,
+      );
+      expect(
+        cond(FilterField.uidSet, FilterOp.inList, ['1', '2']).problem(),
+        isNull,
+      );
+      expect(
+        cond(FilterField.itemId, FilterOp.equals, ['0']).problem(),
+        isNotNull,
+      );
+      expect(
+        cond(FilterField.itemId, FilterOp.equals, ['99']).problem(),
+        isNull,
+      );
     });
 
     test('旧 UID 正则按 UID 文本匹配', () {
@@ -330,17 +392,21 @@ void main() {
         cond(FilterField.uidPattern, FilterOp.matches, ['^12']),
       );
       expect(
-        engine([one]).decide(
-          target: FilterTarget.reply,
-          subject: const FilterSubject(uid: 123),
-        ).isHidden,
+        engine([one])
+            .decide(
+              target: FilterTarget.reply,
+              subject: const FilterSubject(uid: 123),
+            )
+            .isHidden,
         isTrue,
       );
       expect(
-        engine([one]).decide(
-          target: FilterTarget.reply,
-          subject: const FilterSubject(uid: 0),
-        ).isHidden,
+        engine([one])
+            .decide(
+              target: FilterTarget.reply,
+              subject: const FilterSubject(uid: 0),
+            )
+            .isHidden,
         isFalse,
       );
     });
@@ -401,14 +467,15 @@ void main() {
     });
 
     test('切换账号后不应用旧账号的官方黑名单镜像', () {
-      final decision = engine(
-        [],
-        officialBlacklist: const [FilterExempt(id: 1, uid: 12345)],
-      ).decide(
-        target: FilterTarget.reply,
-        subject: reply,
-        useOfficialBlacklist: false,
-      );
+      final decision =
+          engine(
+            [],
+            officialBlacklist: const [FilterExempt(id: 1, uid: 12345)],
+          ).decide(
+            target: FilterTarget.reply,
+            subject: reply,
+            useOfficialBlacklist: false,
+          );
       expect(decision.isHidden, isFalse);
     });
 
@@ -447,10 +514,17 @@ void main() {
         cond(FilterField.nickname, FilterOp.contains, ['Test']),
         enabled: false,
       );
-      expect(engine([off]).decide(target: FilterTarget.reply, subject: reply).isHidden, isFalse);
+      expect(
+        engine([off])
+            .decide(target: FilterTarget.reply, subject: reply)
+            .isHidden,
+        isFalse,
+      );
       expect(engine([off]).hasActiveRules, isFalse);
       expect(
-        engine([blacklist]).decide(target: FilterTarget.dyn, subject: reply).isHidden,
+        engine([blacklist])
+            .decide(target: FilterTarget.dyn, subject: reply)
+            .isHidden,
         isFalse,
       );
     });
@@ -467,21 +541,29 @@ void main() {
       expect(FilterTarget.video.defaultAction, FilterAction.placeholder);
       expect(
         engine([
-          FilterRule(
-            id: 1,
-            targets: const {FilterTarget.dyn},
-            conditions: [cond(FilterField.dynText, FilterOp.contains, ['广告'])],
-          ),
-        ]).decide(target: FilterTarget.dyn, subject: const FilterSubject(dynText: '广告')).action,
+              FilterRule(
+                id: 1,
+                targets: const {FilterTarget.dyn},
+                conditions: [
+                  cond(FilterField.dynText, FilterOp.contains, ['广告']),
+                ],
+              ),
+            ])
+            .decide(
+              target: FilterTarget.dyn,
+              subject: const FilterSubject(dynText: '广告'),
+            )
+            .action,
         FilterAction.placeholder,
       );
     });
 
     test('范围设置覆盖默认', () {
       expect(
-        engine([any], display: {FilterTarget.video: FilterAction.remove})
-            .decide(target: FilterTarget.video, subject: video)
-            .shouldRemove,
+        engine(
+          [any],
+          display: {FilterTarget.video: FilterAction.remove},
+        ).decide(target: FilterTarget.video, subject: video).shouldRemove,
         isTrue,
       );
     });
@@ -493,9 +575,10 @@ void main() {
         action: FilterAction.collapse,
       );
       expect(
-        engine([one], display: {FilterTarget.video: FilterAction.remove})
-            .decide(target: FilterTarget.video, subject: video)
-            .action,
+        engine(
+          [one],
+          display: {FilterTarget.video: FilterAction.remove},
+        ).decide(target: FilterTarget.video, subject: video).action,
         FilterAction.collapse,
       );
     });
@@ -508,22 +591,49 @@ void main() {
     });
 
     test('UID 位数只做合理的位数校验', () {
-      expect(cond(FilterField.uidLength, FilterOp.lt, ['6']).describe(), 'UID 位数 小于 6');
-      expect(cond(FilterField.uidLength, FilterOp.gt, ['0']).problem(), isNotNull);
-      expect(cond(FilterField.uidLength, FilterOp.gt, ['20']).problem(), isNotNull);
-      expect(cond(FilterField.uidLength, FilterOp.gt, ['19']).problem(), isNull);
-      expect(cond(FilterField.uidLength, FilterOp.equals, ['9']).problem(), isNull);
+      expect(
+        cond(FilterField.uidLength, FilterOp.lt, ['6']).describe(),
+        'UID 位数 小于 6',
+      );
+      expect(
+        cond(FilterField.uidLength, FilterOp.gt, ['0']).problem(),
+        isNotNull,
+      );
+      expect(
+        cond(FilterField.uidLength, FilterOp.gt, ['20']).problem(),
+        isNotNull,
+      );
+      expect(
+        cond(FilterField.uidLength, FilterOp.gt, ['19']).problem(),
+        isNull,
+      );
+      expect(
+        cond(FilterField.uidLength, FilterOp.equals, ['9']).problem(),
+        isNull,
+      );
     });
 
     test('UID 只接受正整数', () {
-      expect(cond(FilterField.uid, FilterOp.equals, ['0']).problem(), isNotNull);
-      expect(cond(FilterField.uid, FilterOp.equals, ['-1']).problem(), isNotNull);
+      expect(
+        cond(FilterField.uid, FilterOp.equals, ['0']).problem(),
+        isNotNull,
+      );
+      expect(
+        cond(FilterField.uid, FilterOp.equals, ['-1']).problem(),
+        isNotNull,
+      );
       expect(cond(FilterField.uid, FilterOp.equals, ['1']).problem(), isNull);
-      expect(cond(FilterField.uid, FilterOp.between, ['0', '9']).problem(), isNotNull);
+      expect(
+        cond(FilterField.uid, FilterOp.between, ['0', '9']).problem(),
+        isNotNull,
+      );
     });
 
     test('正则校验语法并有长度上限', () {
-      expect(cond(FilterField.replyContent, FilterOp.matches, ['(']).problem(), isNotNull);
+      expect(
+        cond(FilterField.replyContent, FilterOp.matches, ['(']).problem(),
+        isNotNull,
+      );
       expect(
         cond(FilterField.replyContent, FilterOp.matches, ['a' * 501]).problem(),
         isNotNull,
@@ -535,24 +645,45 @@ void main() {
     });
 
     test('区间要两个数且前小后大', () {
-      expect(cond(FilterField.level, FilterOp.between, ['3']).problem(), isNotNull);
-      expect(cond(FilterField.level, FilterOp.between, ['5', '2']).problem(), isNotNull);
-      expect(cond(FilterField.level, FilterOp.between, ['2', '5']).problem(), isNull);
+      expect(
+        cond(FilterField.level, FilterOp.between, ['3']).problem(),
+        isNotNull,
+      );
+      expect(
+        cond(FilterField.level, FilterOp.between, ['5', '2']).problem(),
+        isNotNull,
+      );
+      expect(
+        cond(FilterField.level, FilterOp.between, ['2', '5']).problem(),
+        isNull,
+      );
     });
 
     test('认证只能选接口里有的编号', () {
-      expect(cond(FilterField.official, FilterOp.inList, ['9']).problem(), isNotNull);
-      expect(cond(FilterField.official, FilterOp.inList, ['-1', '1']).problem(), isNull);
+      expect(
+        cond(FilterField.official, FilterOp.inList, ['9']).problem(),
+        isNotNull,
+      );
+      expect(
+        cond(FilterField.official, FilterOp.inList, ['-1', '1']).problem(),
+        isNull,
+      );
     });
 
     test('该范围取不到的字段不给保存', () {
-      final bad = rule(FilterTarget.video, cond(FilterField.level, FilterOp.lt, ['2']));
+      final bad = rule(
+        FilterTarget.video,
+        cond(FilterField.level, FilterOp.lt, ['2']),
+      );
       expect(bad.problem(), contains('等级'));
       expect(bad.supportedTargets(), isEmpty);
     });
 
     test('视频列表里没有正文之外的评论字段', () {
-      expect(FilterField.replyContent.availableFor(FilterTarget.video), isFalse);
+      expect(
+        FilterField.replyContent.availableFor(FilterTarget.video),
+        isFalse,
+      );
       expect(FilterField.videoZone.availableFor(FilterTarget.video), isTrue);
       expect(FilterField.dynOrigText.availableFor(FilterTarget.dyn), isTrue);
     });
@@ -629,10 +760,15 @@ void main() {
         display: const {FilterTarget.video: FilterAction.remove},
         legacySnapshot: const {'banWordForReply': '剧透'},
       );
-      final decoded = FilterConfig.fromJson(jsonDecode(jsonEncode(config)) as Map);
+      final decoded = FilterConfig.fromJson(
+        jsonDecode(jsonEncode(config)) as Map,
+      );
       expect(decoded.version, FilterConfig.currentVersion);
       expect(decoded.rules, hasLength(3));
-      expect(decoded.rules.first.targets, {FilterTarget.reply, FilterTarget.dyn});
+      expect(decoded.rules.first.targets, {
+        FilterTarget.reply,
+        FilterTarget.dyn,
+      });
       expect(decoded.rules.first.conditions, hasLength(2));
       expect(decoded.rules.first.action, FilterAction.remove);
       expect(decoded.rules[1].source, FilterSource.local);
@@ -651,10 +787,46 @@ void main() {
       final decoded = FilterConfig.fromJson({
         'version': 2,
         'rules': [
-          {'targets': ['reply'], 'conditions': [{'field': 'nope', 'op': 'contains', 'values': ['x']}]},
-          {'targets': ['nope'], 'conditions': [{'field': 'videoTitle', 'op': 'contains', 'values': ['x']}]},
-          {'targets': ['reply'], 'conditions': [{'field': 'replyContent', 'op': 'contains', 'values': ['']}]},
-          {'targets': ['reply'], 'conditions': [{'field': 'nickname', 'op': 'contains', 'values': ['ok']}]},
+          {
+            'targets': ['reply'],
+            'conditions': [
+              {
+                'field': 'nope',
+                'op': 'contains',
+                'values': ['x'],
+              },
+            ],
+          },
+          {
+            'targets': ['nope'],
+            'conditions': [
+              {
+                'field': 'videoTitle',
+                'op': 'contains',
+                'values': ['x'],
+              },
+            ],
+          },
+          {
+            'targets': ['reply'],
+            'conditions': [
+              {
+                'field': 'replyContent',
+                'op': 'contains',
+                'values': [''],
+              },
+            ],
+          },
+          {
+            'targets': ['reply'],
+            'conditions': [
+              {
+                'field': 'nickname',
+                'op': 'contains',
+                'values': ['ok'],
+              },
+            ],
+          },
         ],
         'manualExceptions': [
           {'uid': 0},
@@ -683,13 +855,21 @@ void main() {
           {
             'targets': ['reply'],
             'conditions': [
-              {'field': 'replyContent', 'op': 'matches', 'values': ['(']},
+              {
+                'field': 'replyContent',
+                'op': 'matches',
+                'values': ['('],
+              },
             ],
           },
           {
             'targets': ['video'],
             'conditions': [
-              {'field': 'replyContent', 'op': 'contains', 'values': ['x']},
+              {
+                'field': 'replyContent',
+                'op': 'contains',
+                'values': ['x'],
+              },
             ],
           },
         ],
@@ -707,14 +887,26 @@ void main() {
           {
             'targets': ['reply'],
             'conditions': [
-              {'field': 'uid', 'op': 'equals', 'values': ['42']},
-              {'field': 'replyContent', 'op': 'notContains', 'values': ['']},
+              {
+                'field': 'uid',
+                'op': 'equals',
+                'values': ['42'],
+              },
+              {
+                'field': 'replyContent',
+                'op': 'notContains',
+                'values': [''],
+              },
             ],
           },
           {
             'targets': ['reply'],
             'conditions': [
-              {'field': 'uid', 'op': 'equals', 'values': ['123', 456]},
+              {
+                'field': 'uid',
+                'op': 'equals',
+                'values': ['123', 456],
+              },
             ],
           },
         ],
@@ -727,7 +919,10 @@ void main() {
   group('摘要与试算', () {
     test('每条规则一句话说清', () {
       expect(
-        rule(FilterTarget.reply, cond(FilterField.nickname, FilterOp.contains, ['广告'])).summary,
+        rule(
+          FilterTarget.reply,
+          cond(FilterField.nickname, FilterOp.contains, ['广告']),
+        ).summary,
         '昵称 包含 广告',
       );
       expect(
@@ -753,19 +948,37 @@ void main() {
         ).summary,
         '评论正文 包含 剧透 且 UID 不等于 1',
       );
-      expect(rule(FilterTarget.reply, cond(FilterField.level, FilterOp.lt, ['2'])).actionLabel, '跟随范围默认');
+      expect(
+        rule(
+          FilterTarget.reply,
+          cond(FilterField.level, FilterOp.lt, ['2']),
+        ).actionLabel,
+        '跟随范围默认',
+      );
     });
 
     test('编辑页的试算按范围分别给结论', () {
       final one = engine([
-        rule(FilterTarget.reply, cond(FilterField.nickname, FilterOp.contains, ['广告'])),
+        rule(
+          FilterTarget.reply,
+          cond(FilterField.nickname, FilterOp.contains, ['广告']),
+        ),
       ]);
-      expect(one.preview(target: FilterTarget.reply, sample: '广告').isHidden, isTrue);
-      expect(one.preview(target: FilterTarget.video, sample: '广告').isHidden, isFalse);
       expect(
-        engine([rule(FilterTarget.video, cond(FilterField.uid, FilterOp.equals, ['123']))])
-            .preview(target: FilterTarget.video, sample: '123')
-            .isHidden,
+        one.preview(target: FilterTarget.reply, sample: '广告').isHidden,
+        isTrue,
+      );
+      expect(
+        one.preview(target: FilterTarget.video, sample: '广告').isHidden,
+        isFalse,
+      );
+      expect(
+        engine([
+          rule(
+            FilterTarget.video,
+            cond(FilterField.uid, FilterOp.equals, ['123']),
+          ),
+        ]).preview(target: FilterTarget.video, sample: '123').isHidden,
         isTrue,
       );
     });

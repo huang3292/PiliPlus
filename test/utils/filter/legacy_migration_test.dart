@@ -115,7 +115,10 @@ void main() {
         'banWordForReply': '正常|(',
       });
       expect(result.config.rules, hasLength(1));
-      expect(result.config.warnings.any((note) => note.contains('读不出来')), isTrue);
+      expect(
+        result.config.warnings.any((note) => note.contains('读不出来')),
+        isTrue,
+      );
     });
 
     test('空分支迁成匹配任意内容的规则', () {

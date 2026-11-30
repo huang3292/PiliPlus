@@ -90,7 +90,8 @@ class _BlockUserDialogState extends State<_BlockUserDialog> {
   @override
   void initState() {
     super.initState();
-    if (_mode == HideDefaultMode.item && !_canUseItem) _mode = HideDefaultMode.ask;
+    if (_mode == HideDefaultMode.item && !_canUseItem)
+      _mode = HideDefaultMode.ask;
   }
 
   Future<void> _confirm() async {
@@ -219,7 +220,10 @@ class _BlockUserDialogState extends State<_BlockUserDialog> {
                   CheckboxListTile(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
-                    title: Text(target.label, style: theme.textTheme.bodyMedium),
+                    title: Text(
+                      target.label,
+                      style: theme.textTheme.bodyMedium,
+                    ),
                     value: _selected.contains(target),
                     onChanged: (value) => setState(() {
                       if (value ?? false) {
@@ -247,7 +251,10 @@ class _BlockUserDialogState extends State<_BlockUserDialog> {
                       ? '换设备也生效，但对方会知道你拉黑了他；'
                             'B 站黑名单不分范围。撤销只解除本地隐藏，官方拉黑要去黑名单页解除'
                       : '未登录只能使用本地隐藏',
-                  style: TextStyle(fontSize: 12, color: theme.colorScheme.outline),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: theme.colorScheme.outline,
+                  ),
                 ),
                 value: _alsoOfficialBlacklist,
                 onChanged: Accounts.main.isLogin
@@ -261,7 +268,10 @@ class _BlockUserDialogState extends State<_BlockUserDialog> {
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
                     '此人已在例外名单，保存时会先问你如何处理',
-                    style: TextStyle(fontSize: 12, color: theme.colorScheme.error),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: theme.colorScheme.error,
+                    ),
                   ),
                 ),
             ],

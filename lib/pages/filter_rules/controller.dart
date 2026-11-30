@@ -45,8 +45,9 @@ class FilterRulesController extends GetxController {
     notes.value = config.warnings;
   }
 
-  List<FilterRule> rulesFor(FilterTarget target) =>
-      rules.where((rule) => rule.targets.contains(target)).toList(growable: false);
+  List<FilterRule> rulesFor(FilterTarget target) => rules
+      .where((rule) => rule.targets.contains(target))
+      .toList(growable: false);
 
   FilterAction actionFor(FilterTarget target) =>
       display[target] ?? target.defaultAction;
@@ -77,7 +78,8 @@ class FilterRulesController extends GetxController {
   /// 导入 JSON 文件：同一条规则不重复添加，换账号登录时可以直接合并。
   Future<void> importConfig(BuildContext context, Map json) async {
     final incoming = FilterConfig.fromJson(json);
-    final officialOwnerMatches = incoming.officialAccountMid == Accounts.main.mid;
+    final officialOwnerMatches =
+        incoming.officialAccountMid == Accounts.main.mid;
     final incomingOfficial = officialOwnerMatches
         ? incoming.officialBlacklist
         : const <FilterExempt>[];
@@ -161,7 +163,8 @@ class FilterRulesController extends GetxController {
   static String _signature(FilterRule rule) => jsonEncode({
     'on': rule.enabled,
     'targets': [
-      for (final target in rule.targets.toList()..sort((a, b) => a.index - b.index))
+      for (final target
+          in rule.targets.toList()..sort((a, b) => a.index - b.index))
         target.name,
     ],
     'conditions': [for (final condition in rule.conditions) condition.toJson()],

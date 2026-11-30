@@ -26,7 +26,9 @@ abstract final class RecommendFilter {
     bool checkQuality = true,
   }) {
     final followedExempt = item.isFollowed && exemptFilterForFollowed;
-    if (checkQuality && !followedExempt && _tooWeak(item, checkDuration: checkDuration)) {
+    if (checkQuality &&
+        !followedExempt &&
+        _tooWeak(item, checkDuration: checkDuration)) {
       return null;
     }
     final decision = decisionFor(item, zone: zone);

@@ -932,7 +932,8 @@ class ReplyItemGrpc extends StatelessWidget {
     required int length,
   }) {
     final (padding, borderRadius) = _subReplyDecoration(index, length);
-    final hidden = FilterMarks.of(
+    final hidden =
+        FilterMarks.of(
           FilterTarget.reply,
           childReply.id.toString(),
         ) ??
