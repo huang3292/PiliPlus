@@ -499,6 +499,7 @@ class ReplyItemGrpc extends StatelessWidget {
     ColorScheme colorScheme,
     FilterDecision decision,
   ) {
+    if (decision.shouldRemove) return const SizedBox.shrink();
     if (decision.action == FilterAction.placeholder) {
       return HiddenOverlay(
         key: ValueKey(replyItem.id),
@@ -564,7 +565,7 @@ class ReplyItemGrpc extends StatelessWidget {
       depth: depth,
       needDivider: needDivider,
       onTap: replyReply == null ? null : () => replyReply!(replyItem, null),
-      onLongPress: replyLevel == 0 ? null : () => _showMore(context),
+      onLongPress: () => _showMore(context),
       onTapLine: toggleCollapse,
       onScrollLeft: onScrollLeft,
       content: _replyContentLayout(
@@ -1012,6 +1013,7 @@ class ReplyItemGrpc extends StatelessWidget {
       ),
     );
     if (!hidden.isHidden) return content;
+    if (hidden.shouldRemove) return const SizedBox.shrink();
     return _HiddenReply(
       key: ValueKey(childReply.id),
       decision: hidden,
@@ -1341,6 +1343,31 @@ class ReplyItemGrpc extends StatelessWidget {
     final errorColor = colorScheme.error;
     final style = theme.textTheme.titleSmall!;
 
+    void hideUser({required bool custom}) {
+      final mid = item.mid.toInt();
+      if (mid <= 0) {
+        SmartDialog.showToast('该条目没有有效作者 UID，无法按用户隐藏');
+        return;
+      }
+      if (custom) {
+        showBlockUserDialog(
+          context,
+          uid: mid,
+          nickname: item.member.name,
+          presets: {FilterTarget.reply},
+          itemId: item.id.toInt(),
+        );
+      } else {
+        hideUserWithDefaults(
+          context,
+          uid: mid,
+          nickname: item.member.name,
+          presets: {FilterTarget.reply},
+          itemId: item.id.toInt(),
+        );
+      }
+    }
+
     return _morePanelLayout(
       context: context,
       items: [
@@ -1494,18 +1521,24 @@ class ReplyItemGrpc extends StatelessWidget {
         ListTile(
           onTap: () {
             Get.back();
-            showBlockUserDialog(
-              context,
-              uid: item.mid.toInt(),
-              nickname: item.member.name,
-              presets: {FilterTarget.reply},
-              itemId: item.id.toInt(),
-            );
+            hideUser(custom: false);
           },
           minLeadingWidth: 0,
           leading: Icon(Icons.block_outlined, color: errorColor, size: 19),
           title: Text(
             '隐藏此人',
+            style: TextStyle(fontSize: 14, color: errorColor),
+          ),
+        ),
+        ListTile(
+          onTap: () {
+            Get.back();
+            hideUser(custom: true);
+          },
+          minLeadingWidth: 0,
+          leading: Icon(Icons.more_horiz, color: errorColor, size: 19),
+          title: Text(
+            '⋯ 自定义隐藏',
             style: TextStyle(fontSize: 14, color: errorColor),
           ),
         ),
@@ -1603,7 +1636,7 @@ class _HiddenReplyState extends State<_HiddenReply> {
     if (_revealed) return widget.content();
     final colorScheme = ColorScheme.of(context);
     final decision = widget.decision;
-    final source = decision.rule?.source ?? decision.source;
+    final reason = decision.reason;
     return _replyItemLayout(
       context: context,
       depth: widget.depth,
@@ -1619,7 +1652,7 @@ class _HiddenReplyState extends State<_HiddenReply> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              '已隐藏的评论（${source?.label ?? '命中隐藏规则'}）',
+              '已隐藏的评论${reason.isEmpty ? '' : '（$reason）'}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 14, color: colorScheme.outline),

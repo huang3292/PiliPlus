@@ -58,7 +58,7 @@ class _HiddenOverlayState extends State<HiddenOverlay> {
                         ),
                       ),
                       Text(
-                        _sourceText(),
+                        _reasonText(),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -79,11 +79,9 @@ class _HiddenOverlayState extends State<HiddenOverlay> {
     );
   }
 
-  String _sourceText() {
-    final decision = widget.decision;
-    final source = decision.rule?.source ?? decision.source;
-    final label = source?.label ?? '';
-    return label.isEmpty ? '点击展开' : '$label · 点击展开';
+  String _reasonText() {
+    final reason = widget.decision.reason;
+    return reason.isEmpty ? '点击展开' : '$reason · 点击展开';
   }
 }
 

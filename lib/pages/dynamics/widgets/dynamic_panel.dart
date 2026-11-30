@@ -27,6 +27,7 @@ class DynamicPanel extends StatelessWidget {
   onSetPubSetting;
   final VoidCallback? onEdit;
   final ValueChanged<int>? onSetReplySubject;
+  final DynamicContext dynamicContext;
 
   const DynamicPanel({
     super.key,
@@ -41,6 +42,7 @@ class DynamicPanel extends StatelessWidget {
     this.onSetPubSetting,
     this.onEdit,
     this.onSetReplySubject,
+    this.dynamicContext = DynamicContext.main,
   });
 
   @override
@@ -66,6 +68,7 @@ class DynamicPanel extends StatelessWidget {
       onSetPubSetting: onSetPubSetting,
       onEdit: onEdit,
       onSetReplySubject: onSetReplySubject,
+      dynamicContext: dynamicContext,
     );
 
     void showMore() => _imageSaveDialog(context, authorWidget.morePanel);
@@ -131,8 +134,12 @@ class DynamicPanel extends StatelessWidget {
         ),
       ),
     );
-    final decision = DynamicsDataModel.decisionFor(item);
+    final decision = DynamicsDataModel.decisionFor(
+      item,
+      dynamicContext: dynamicContext,
+    );
     if (decision.isHidden) {
+      if (decision.shouldRemove) return const SizedBox.shrink();
       child = decision.action == FilterAction.collapse
           ? HiddenCollapse(
               key: ValueKey(item.idStr),

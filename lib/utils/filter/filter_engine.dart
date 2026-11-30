@@ -212,6 +212,50 @@ class FilterEngine {
     return const FilterDecision.pass();
   }
 
+  /// 转发动态同时评估转发者和原作者；例外只豁免对应 UID。
+  FilterDecision decideAny({
+    required FilterTarget target,
+    required Iterable<FilterSubject> subjects,
+    bool Function(FilterSubject subject)? isBlacklisted,
+    bool useOfficialBlacklist = true,
+    int? accountMid,
+    VideoContext videoContext = VideoContext.other,
+    DynamicContext dynamicContext = DynamicContext.main,
+  }) {
+    int priority(FilterSource source) => switch (source) {
+      FilterSource.local => 0,
+      FilterSource.official => 1,
+      FilterSource.manual => 2,
+      FilterSource.legacy => 3,
+    };
+
+    FilterDecision? best;
+    for (final subject in subjects) {
+      final decision = decide(
+        target: target,
+        subject: subject,
+        blacklisted: isBlacklisted?.call(subject) ?? false,
+        useOfficialBlacklist: useOfficialBlacklist,
+        accountMid: accountMid,
+        videoContext: videoContext,
+        dynamicContext: dynamicContext,
+      );
+      if (!decision.isHidden) continue;
+      if (best == null) {
+        best = decision;
+        continue;
+      }
+      final decisionPriority = priority(decision.source!);
+      final bestPriority = priority(best.source!);
+      if (decisionPriority < bestPriority ||
+          (decisionPriority == bestPriority &&
+              decision.action!.strictness > best.action!.strictness)) {
+        best = decision;
+      }
+    }
+    return best ?? const FilterDecision.pass();
+  }
+
   FilterDecision? _firstHit(
     FilterTarget target,
     FilterSubject subject, {

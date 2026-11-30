@@ -43,6 +43,7 @@ class AuthorPanel extends StatelessWidget {
   onSetPubSetting;
   final VoidCallback? onEdit;
   final ValueChanged<int>? onSetReplySubject;
+  final DynamicContext dynamicContext;
 
   const AuthorPanel({
     super.key,
@@ -55,6 +56,7 @@ class AuthorPanel extends StatelessWidget {
     this.onSetPubSetting,
     this.onEdit,
     this.onSetReplySubject,
+    this.dynamicContext = DynamicContext.main,
   });
 
   @override
@@ -270,6 +272,34 @@ class AuthorPanel extends StatelessWidget {
       builder: (context1) {
         final theme = Theme.of(context);
         final moduleAuthor = item.modules.moduleAuthor!;
+
+        void hideUser({required bool custom}) {
+          final mid = moduleAuthor.mid;
+          if (mid == null || mid <= 0) {
+            SmartDialog.showToast('该条目没有有效作者 UID，无法按用户隐藏');
+            return;
+          }
+          if (custom) {
+            showBlockUserDialog(
+              context,
+              uid: mid,
+              nickname: moduleAuthor.name,
+              presets: const {FilterTarget.dyn},
+              itemId: int.tryParse(item.idStr),
+              dynamicContext: dynamicContext,
+            );
+          } else {
+            hideUserWithDefaults(
+              context,
+              uid: mid,
+              nickname: moduleAuthor.name,
+              presets: const {FilterTarget.dyn},
+              itemId: int.tryParse(item.idStr),
+              dynamicContext: dynamicContext,
+            );
+          }
+        }
+
         return Padding(
           padding: EdgeInsets.only(
             bottom: MediaQuery.viewPaddingOf(context1).bottom,
@@ -373,19 +403,25 @@ class AuthorPanel extends StatelessWidget {
                 ),
               ListTile(
                 title: Text(
-                  '隐藏（本地）：${moduleAuthor.name}',
+                  '隐藏此人',
                   style: theme.textTheme.titleSmall,
                 ),
                 leading: const Icon(Icons.block_outlined, size: 19),
                 onTap: () {
                   Get.back();
-                  showBlockUserDialog(
-                    context,
-                    uid: moduleAuthor.mid!,
-                    nickname: moduleAuthor.name,
-                    presets: const {FilterTarget.dyn},
-                    itemId: int.tryParse(item.idStr),
-                  );
+                  hideUser(custom: false);
+                },
+                minLeadingWidth: 0,
+              ),
+              ListTile(
+                title: Text(
+                  '⋯ 自定义隐藏',
+                  style: theme.textTheme.titleSmall,
+                ),
+                leading: const Icon(Icons.more_horiz, size: 19),
+                onTap: () {
+                  Get.back();
+                  hideUser(custom: true);
                 },
                 minLeadingWidth: 0,
               ),

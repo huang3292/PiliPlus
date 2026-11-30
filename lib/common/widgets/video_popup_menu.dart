@@ -30,6 +30,7 @@ class VideoPopupMenu extends StatelessWidget {
   final double menuItemHeight;
   final BaseSimpleVideoItemModel videoItem;
   final VoidCallback? onRemove;
+  final VideoContext videoContext;
 
   const VideoPopupMenu({
     super.key,
@@ -37,6 +38,7 @@ class VideoPopupMenu extends StatelessWidget {
     required this.videoItem,
     this.onRemove,
     this.menuItemHeight = 45,
+    this.videoContext = VideoContext.other,
   });
 
   int? get _itemId {
@@ -50,6 +52,33 @@ class VideoPopupMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    void hideUser({required bool custom}) {
+      final mid = videoItem.owner.mid;
+      if (mid == null || mid <= 0) {
+        SmartDialog.showToast('该条目没有有效作者 UID，无法按用户隐藏');
+        return;
+      }
+      if (custom) {
+        showBlockUserDialog(
+          context,
+          uid: mid,
+          nickname: videoItem.owner.name ?? '',
+          presets: const {FilterTarget.video},
+          itemId: _itemId,
+          videoContext: videoContext,
+        );
+      } else {
+        hideUserWithDefaults(
+          context,
+          uid: mid,
+          nickname: videoItem.owner.name,
+          presets: const {FilterTarget.video},
+          itemId: _itemId,
+          videoContext: videoContext,
+        );
+      }
+    }
+
     return PopupMenuButton(
       padding: EdgeInsets.zero,
       icon: Icon(
@@ -274,22 +303,14 @@ class VideoPopupMenu extends StatelessWidget {
                   ),
                 ],
                 _VideoCustomAction(
-                  '隐藏（本地）：${videoItem.owner.name}',
+                  '隐藏此人',
                   const Icon(Icons.block_outlined, size: 16),
-                  () {
-                    final mid = videoItem.owner.mid;
-                    if (mid == null || mid <= 0) {
-                      SmartDialog.showToast('该条目没有有效作者 UID，无法按用户隐藏');
-                      return;
-                    }
-                    showBlockUserDialog(
-                      context,
-                      uid: mid,
-                      nickname: videoItem.owner.name ?? '',
-                      presets: const {FilterTarget.video},
-                      itemId: _itemId,
-                    );
-                  },
+                  () => hideUser(custom: false),
+                ),
+                _VideoCustomAction(
+                  '⋯ 自定义隐藏',
+                  const Icon(Icons.more_horiz, size: 16),
+                  () => hideUser(custom: true),
                 ),
                 _VideoCustomAction(
                   "${MineController.anonymity.value ? '退出' : '进入'}无痕模式",

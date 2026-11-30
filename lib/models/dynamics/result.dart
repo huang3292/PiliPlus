@@ -45,22 +45,42 @@ class DynamicsDataModel {
 
   /// 动态列表取得到的依据只有作者与正文（含转发的原文），其余字段留空，
   /// 规则不能因为接口没给某个字段就判定命中。
-  static FilterDecision decisionFor(DynamicItemModel item) {
+  static FilterDecision decisionFor(
+    DynamicItemModel item, {
+    DynamicContext dynamicContext = DynamicContext.main,
+  }) {
     final author = item.modules.moduleAuthor;
     final orig = item.orig;
+    final origAuthor = orig?.modules.moduleAuthor;
     final vip = author?.vip;
-    return FilterJudge.decide(
+    final origVip = origAuthor?.vip;
+    final origText = orig == null ? null : _getMatchText(orig);
+    return FilterJudge.decideAny(
       target: FilterTarget.dyn,
-      subject: FilterSubject(
-        uid: author?.mid,
-        nickname: author?.name,
-        dynId: int.tryParse(item.idStr),
-        dynText: _getMatchText(item),
-        dynOrigText: orig == null ? null : _getMatchText(orig),
-        officialType: author?.officialVerify?.type,
-        vipType: vip?.type,
-        vipStatus: vip == null ? null : vip.status,
-      ),
+      subjects: [
+        FilterSubject(
+          uid: author?.mid,
+          nickname: author?.name,
+          dynId: int.tryParse(item.idStr),
+          dynText: _getMatchText(item),
+          dynOrigText: origText,
+          officialType: author?.officialVerify?.type,
+          vipType: vip?.type,
+          vipStatus: vip == null ? null : vip.status,
+        ),
+        if (orig != null)
+          FilterSubject(
+            uid: origAuthor?.mid,
+            nickname: origAuthor?.name,
+            dynId: int.tryParse(orig.idStr),
+            dynText: origText,
+            dynOrigText: origText,
+            officialType: origAuthor?.officialVerify?.type,
+            vipType: origVip?.type,
+            vipStatus: origVip == null ? null : origVip.status,
+          ),
+      ],
+      dynamicContext: dynamicContext,
     );
   }
 

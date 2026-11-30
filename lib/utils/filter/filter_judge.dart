@@ -42,15 +42,29 @@ abstract final class FilterJudge {
     required FilterSubject subject,
     VideoContext videoContext = VideoContext.other,
     DynamicContext dynamicContext = DynamicContext.main,
+  }) => decideAny(
+    target: target,
+    subjects: [subject],
+    videoContext: videoContext,
+    dynamicContext: dynamicContext,
+  );
+
+  static FilterDecision decideAny({
+    required FilterTarget target,
+    required Iterable<FilterSubject> subjects,
+    VideoContext videoContext = VideoContext.other,
+    DynamicContext dynamicContext = DynamicContext.main,
   }) {
     ensureAccount();
-    if (!FilterStore.engine.hasActiveRules && !blacklisted(subject.uid)) {
+    final list = subjects.toList(growable: false);
+    if (!FilterStore.engine.hasActiveRules &&
+        !list.any((subject) => blacklisted(subject.uid))) {
       return const FilterDecision.pass();
     }
-    return FilterStore.engine.decide(
+    return FilterStore.engine.decideAny(
       target: target,
-      subject: subject,
-      blacklisted: blacklisted(subject.uid),
+      subjects: list,
+      isBlacklisted: (subject) => blacklisted(subject.uid),
       useOfficialBlacklist: _officialMirrorActive,
       accountMid: Accounts.main.mid,
       videoContext: videoContext,
