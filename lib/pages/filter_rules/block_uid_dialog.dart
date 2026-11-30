@@ -1,40 +1,56 @@
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/pages/filter_rules/conflict.dart';
-import 'package:PiliPlus/pages/filter_rules/controller.dart';
+import 'package:PiliPlus/pages/filter_rules/hide_settings_form.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/filter/filter_store.dart';
-import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:PiliPlus/utils/filter/hide_defaults.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
-enum HideDefaultMode {
-  ask('询问'),
-  item('仅隐藏本条'),
-  current('隐藏此人当前范围'),
-  all('隐藏此人全部范围');
-
-  const HideDefaultMode(this.label);
-  final String label;
-
-  static HideDefaultMode parse(Object? value) {
-    for (final mode in values) {
-      if (mode.name == value) return mode;
-    }
-    return ask;
-  }
+Future<void> hideUserWithDefaults(
+  BuildContext context, {
+  required int uid,
+  required String? nickname,
+  required Set<FilterTarget> presets,
+  int? itemId,
+  VideoContext? videoContext,
+  DynamicContext? dynamicContext,
+  VoidCallback? onBlocked,
+}) async {
+  final settings = _withCurrentContext(
+    FilterStore.defaults,
+    videoContext: videoContext,
+    dynamicContext: dynamicContext,
+  );
+  await _performHide(
+    context,
+    uid: uid,
+    nickname: nickname,
+    presets: presets,
+    itemId: itemId,
+    settings: settings,
+    itemOnly: false,
+    alsoOfficial: false,
+    onBlocked: onBlocked,
+  );
 }
 
-/// 评论/视频/动态里的隐藏入口。itemId 由调用方传入，只有它存在时
-/// 才允许「仅隐藏本条」；官方拉黑和本地隐藏分开，撤销只针对本地规则。
 Future<void> showBlockUserDialog(
   BuildContext context, {
   required int uid,
   required String? nickname,
   required Set<FilterTarget> presets,
   int? itemId,
+  VideoContext? videoContext,
+  DynamicContext? dynamicContext,
   VoidCallback? onBlocked,
 }) {
+  final initial = _withCurrentContext(
+    FilterStore.defaults,
+    videoContext: videoContext,
+    dynamicContext: dynamicContext,
+  );
   return showDialog(
     context: context,
     builder: (_) => _BlockUserDialog(
@@ -42,9 +58,151 @@ Future<void> showBlockUserDialog(
       nickname: nickname ?? '',
       presets: presets,
       itemId: itemId,
+      initial: initial,
       onBlocked: onBlocked,
     ),
   );
+}
+
+HideDefaults _withCurrentContext(
+  HideDefaults base, {
+  VideoContext? videoContext,
+  DynamicContext? dynamicContext,
+}) => HideDefaults(
+  targets: {...base.targets},
+  action: base.action,
+  videoContexts: {
+    ...base.videoContexts,
+    if (videoContext != null) videoContext,
+  },
+  dynamicContexts: {
+    ...base.dynamicContexts,
+    if (dynamicContext != null) dynamicContext,
+  },
+);
+
+Future<bool> _performHide(
+  BuildContext context, {
+  required int uid,
+  required String? nickname,
+  required Set<FilterTarget> presets,
+  required int? itemId,
+  required HideDefaults settings,
+  required bool itemOnly,
+  required bool alsoOfficial,
+  VoidCallback? onBlocked,
+}) async {
+  if (uid <= 0) {
+    SmartDialog.showToast('该条目没有有效作者 UID，无法按用户隐藏');
+    return false;
+  }
+  if (!itemOnly && settings.targets.isEmpty) {
+    SmartDialog.showToast('请至少选择一个生效范围');
+    return false;
+  }
+  if (itemOnly && (itemId == null || itemId <= 0 || presets.length != 1)) {
+    SmartDialog.showToast('该条目没有有效 ID，无法仅隐藏本条');
+    return false;
+  }
+  if (alsoOfficial && !Accounts.main.isLogin) {
+    SmartDialog.showToast('未登录只能使用本地隐藏');
+    return false;
+  }
+  final exempt = FilterStore.exemptOf(uid);
+  if (exempt != null &&
+      !await confirmExemptConflicts(context, [exempt], action: '这次隐藏')) {
+    return false;
+  }
+  if (!context.mounted) return false;
+  final messenger = ScaffoldMessenger.of(context);
+
+  final HideTransaction transaction;
+  if (itemOnly) {
+    transaction = await FilterStore.blockItem(
+      presets.first,
+      itemId!,
+      uid: uid,
+      action: settings.action,
+      videoContexts: settings.targets.contains(FilterTarget.video)
+          ? settings.videoContexts
+          : null,
+      dynamicContexts: settings.targets.contains(FilterTarget.dyn)
+          ? settings.dynamicContexts
+          : null,
+    );
+  } else {
+    transaction = await FilterStore.blockUid(
+      uid,
+      settings.targets,
+      name: nickname ?? '',
+      action: settings.action,
+      videoContexts: settings.targets.contains(FilterTarget.video)
+          ? settings.videoContexts
+          : null,
+      dynamicContexts: settings.targets.contains(FilterTarget.dyn)
+          ? settings.dynamicContexts
+          : null,
+    );
+  }
+
+  var officialAdded = false;
+  if (alsoOfficial) {
+    final res = await VideoHttp.relationMod(
+      mid: uid,
+      act: 5,
+      reSrc: 11,
+    );
+    if (!res.isSuccess) {
+      res.toast();
+    } else {
+      officialAdded = true;
+      await FilterStore.addOfficialBlacklist(uid, name: nickname ?? '');
+    }
+  }
+
+  final undoToken = HideTransaction(
+    previous: transaction.previous,
+    post: transaction.post,
+    created: transaction.created,
+    changed: transaction.changed || exempt != null,
+    previousExempt: exempt ?? transaction.previousExempt,
+    exemptsAfter: transaction.exemptsAfter,
+    revision: FilterStore.revision.value,
+  );
+  final scopeText = itemOnly
+      ? '这一条'
+      : settings.targets.map((target) => target.label).join('、');
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(
+        '已隐藏${nickname == null || nickname.isEmpty ? '' : ' $nickname'}的$scopeText'
+        '${officialAdded ? '；官方拉黑不会随本地撤销解除' : ''}',
+      ),
+      action: undoToken.changed
+          ? SnackBarAction(
+              label: '撤销',
+              onPressed: () async {
+                final result = await FilterStore.undoHide(undoToken);
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      switch (result) {
+                        HideUndoResult.undone => '已撤销这次本地隐藏',
+                        HideUndoResult.onlyExemptRestored =>
+                          '规则后来被改过，没有回滚；这次移除的例外已单独恢复',
+                        HideUndoResult.blocked =>
+                          '规则或名单后来被改过，为避免覆盖你的修改，没有自动撤销',
+                      },
+                    ),
+                  ),
+                );
+              },
+            )
+          : null,
+    ),
+  );
+  onBlocked?.call();
+  return true;
 }
 
 class _BlockUserDialog extends StatefulWidget {
@@ -52,6 +210,7 @@ class _BlockUserDialog extends StatefulWidget {
   final String nickname;
   final Set<FilterTarget> presets;
   final int? itemId;
+  final HideDefaults initial;
   final VoidCallback? onBlocked;
 
   const _BlockUserDialog({
@@ -59,6 +218,7 @@ class _BlockUserDialog extends StatefulWidget {
     required this.nickname,
     required this.presets,
     this.itemId,
+    required this.initial,
     this.onBlocked,
   });
 
@@ -67,125 +227,51 @@ class _BlockUserDialog extends StatefulWidget {
 }
 
 class _BlockUserDialogState extends State<_BlockUserDialog> {
-  late final Set<FilterTarget> _selected = {...widget.presets};
-  HideDefaultMode _mode = HideDefaultMode.parse(Pref.hideDefaultMode);
+  late HideDefaults _draft;
+  bool _itemOnly = false;
   bool _alsoOfficialBlacklist = false;
 
   bool get _canUseItem =>
       widget.itemId != null && widget.itemId! > 0 && widget.presets.length == 1;
-  bool get _isItem => _mode == HideDefaultMode.item;
-
-  FilterExempt? get _exempt => FilterStore.exemptOf(widget.uid);
-
-  Set<FilterTarget> get _targets => switch (_mode) {
-    HideDefaultMode.all => kFilterScopes.toSet(),
-    HideDefaultMode.current => {...widget.presets},
-    HideDefaultMode.ask => {..._selected},
-    HideDefaultMode.item => {...widget.presets},
-  };
 
   bool get _canConfirm =>
-      widget.uid > 0 && (_isItem ? _canUseItem : _targets.isNotEmpty);
+      widget.uid > 0 &&
+      (_itemOnly
+          ? _canUseItem
+          : _draft.targets.isNotEmpty &&
+                (!_draft.targets.contains(FilterTarget.video) ||
+                    _draft.videoContexts.isNotEmpty) &&
+                (!_draft.targets.contains(FilterTarget.dyn) ||
+                    _draft.dynamicContexts.isNotEmpty));
 
   @override
   void initState() {
     super.initState();
-    if (_mode == HideDefaultMode.item && !_canUseItem)
-      _mode = HideDefaultMode.ask;
+    _draft = widget.initial;
   }
 
-  Future<void> _confirm() async {
-    if (widget.uid <= 0) {
-      SmartDialog.showToast('该条目没有有效作者 UID，无法按用户隐藏');
-      return;
+  Future<void> _confirm({required bool saveAsDefault}) async {
+    if (!_canConfirm) return;
+    final settings = _draft;
+    final itemOnly = _itemOnly;
+    final alsoOfficial = _alsoOfficialBlacklist;
+    final done = await _performHide(
+      context,
+      uid: widget.uid,
+      nickname: widget.nickname,
+      presets: widget.presets,
+      itemId: widget.itemId,
+      settings: settings,
+      itemOnly: itemOnly,
+      alsoOfficial: alsoOfficial,
+      onBlocked: widget.onBlocked,
+    );
+    if (!done || !mounted) return;
+    if (saveAsDefault && !itemOnly) {
+      await FilterStore.saveDefaults(settings);
+      SmartDialog.showToast('已保存为默认隐藏设置');
     }
-    final mode = _mode;
-    final targets = {..._targets};
-    final alsoBlacklist = _alsoOfficialBlacklist;
-    final exempt = _exempt;
-    final messenger = ScaffoldMessenger.of(context);
-    if (alsoBlacklist && !Accounts.main.isLogin) {
-      SmartDialog.showToast('未登录只能使用本地隐藏');
-      return;
-    }
-    if (exempt != null &&
-        !await confirmExemptConflicts(context, [exempt], action: '这次隐藏')) {
-      return;
-    }
-    if (!mounted) return;
     Navigator.of(context).pop();
-    Pref.hideDefaultMode = mode.name;
-
-    final HideTransaction transaction;
-    if (mode == HideDefaultMode.item) {
-      transaction = await FilterStore.blockItem(
-        widget.presets.first,
-        widget.itemId!,
-        uid: widget.uid,
-      );
-    } else {
-      transaction = await FilterStore.blockUid(
-        widget.uid,
-        targets,
-        name: widget.nickname,
-      );
-    }
-    var officialAdded = false;
-    if (alsoBlacklist) {
-      final res = await VideoHttp.relationMod(
-        mid: widget.uid,
-        act: 5,
-        reSrc: 11,
-      );
-      if (!res.isSuccess) {
-        res.toast();
-      } else {
-        officialAdded = true;
-      }
-    }
-    final undoToken = HideTransaction(
-      previous: transaction.previous,
-      post: transaction.post,
-      created: transaction.created,
-      changed: transaction.changed || exempt != null,
-      previousExempt: exempt ?? transaction.previousExempt,
-      exemptsAfter: transaction.exemptsAfter,
-      revision: FilterStore.revision.value,
-    );
-
-    final scopeText = mode == HideDefaultMode.item
-        ? '这一条'
-        : targets.map((target) => target.label).join('、');
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          '已隐藏${widget.nickname.isEmpty ? '' : ' ${widget.nickname}'}的$scopeText'
-          '${officialAdded ? '；官方拉黑不会随本地撤销解除' : ''}',
-        ),
-        action: undoToken.changed
-            ? SnackBarAction(
-                label: '撤销',
-                onPressed: () async {
-                  final result = await FilterStore.undoHide(undoToken);
-                  messenger.showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        switch (result) {
-                          HideUndoResult.undone => '已撤销这次本地隐藏',
-                          HideUndoResult.onlyExemptRestored =>
-                            '规则后来被改过，没有回滚；这次移除的例外已单独恢复',
-                          HideUndoResult.blocked =>
-                            '规则或名单后来被改过，为避免覆盖你的修改，没有自动撤销',
-                        },
-                      ),
-                    ),
-                  );
-                },
-              )
-            : null,
-      ),
-    );
-    widget.onBlocked?.call();
   }
 
   @override
@@ -194,7 +280,7 @@ class _BlockUserDialogState extends State<_BlockUserDialog> {
     return AlertDialog(
       clipBehavior: Clip.hardEdge,
       constraints: const BoxConstraints.tightFor(width: 390),
-      title: Text(_isItem ? '隐藏这一条' : '隐藏 ${widget.nickname}'),
+      title: Text(_itemOnly ? '隐藏这一条' : '隐藏 ${widget.nickname}'),
       content: Material(
         type: MaterialType.transparency,
         child: SingleChildScrollView(
@@ -202,43 +288,19 @@ class _BlockUserDialogState extends State<_BlockUserDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _label('本次怎么隐藏', theme),
-              for (final mode in HideDefaultMode.values)
-                RadioListTile<HideDefaultMode>(
+              if (_canUseItem)
+                CheckboxListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  title: Text(mode.label, style: theme.textTheme.bodyMedium),
-                  value: mode,
-                  groupValue: _mode,
-                  onChanged: mode == HideDefaultMode.item && !_canUseItem
-                      ? null
-                      : (value) => setState(() => _mode = value!),
+                  title: Text('仅隐藏本条', style: theme.textTheme.bodyMedium),
+                  value: _itemOnly,
+                  onChanged: (value) => setState(() => _itemOnly = value ?? false),
                 ),
-              if (_mode == HideDefaultMode.ask) ...[
-                _label('隐藏他的（可多选）', theme),
-                for (final target in kFilterScopes)
-                  CheckboxListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      target.label,
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                    value: _selected.contains(target),
-                    onChanged: (value) => setState(() {
-                      if (value ?? false) {
-                        _selected.add(target);
-                      } else {
-                        _selected.remove(target);
-                      }
-                    }),
-                  ),
-              ] else if (!_isItem) ...[
-                _label(
-                  '本次范围：${_targets.map((target) => target.label).join('、')}',
-                  theme,
+              if (!_itemOnly)
+                HideSettingsForm(
+                  initial: _draft,
+                  onChanged: (value) => setState(() => _draft = value),
                 ),
-              ],
               CheckboxListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
@@ -248,8 +310,7 @@ class _BlockUserDialogState extends State<_BlockUserDialog> {
                 ),
                 subtitle: Text(
                   Accounts.main.isLogin
-                      ? '换设备也生效，但对方会知道你拉黑了他；'
-                            'B 站黑名单不分范围。撤销只解除本地隐藏，官方拉黑要去黑名单页解除'
+                      ? 'B 站拉黑为全局，不限本地范围；撤销只解除本地隐藏'
                       : '未登录只能使用本地隐藏',
                   style: TextStyle(
                     fontSize: 12,
@@ -263,49 +324,26 @@ class _BlockUserDialogState extends State<_BlockUserDialog> {
                       )
                     : null,
               ),
-              if (_exempt != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    '此人已在例外名单，保存时会先问你如何处理',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: theme.colorScheme.error,
-                    ),
-                  ),
-                ),
             ],
           ),
         ),
       ),
       actions: [
         TextButton(
-          onPressed: _addExempt,
-          child: const Text('加入例外名单'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
         ),
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text('取消', style: TextStyle(color: theme.colorScheme.outline)),
+          onPressed: _canConfirm ? () => _confirm(saveAsDefault: false) : null,
+          child: const Text('仅这次'),
         ),
-        FilledButton(
-          onPressed: _canConfirm ? _confirm : null,
-          child: const Text('隐藏'),
+        TextButton(
+          onPressed: _canConfirm && !_itemOnly
+              ? () => _confirm(saveAsDefault: true)
+              : null,
+          child: const Text('保存为默认'),
         ),
       ],
     );
-  }
-
-  Widget _label(String text, ThemeData theme) => Padding(
-    padding: const EdgeInsets.only(bottom: 4, top: 6),
-    child: Text(
-      text,
-      style: theme.textTheme.bodySmall ?? const TextStyle(fontSize: 13),
-    ),
-  );
-
-  Future<void> _addExempt() async {
-    Navigator.of(context).pop();
-    await FilterStore.exemptUid(widget.uid, name: widget.nickname);
-    SmartDialog.showToast('已把 ${widget.nickname} 加入例外名单');
   }
 }

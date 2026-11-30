@@ -47,6 +47,8 @@ void main() {
         1,
       ]);
       expect(config.rules[2].conditions.single.matchOrig, isTrue);
+      expect(config.rules.every((rule) => rule.videoContexts == null), isTrue);
+      expect(config.rules.every((rule) => rule.dynamicContexts == null), isTrue);
       expect(config.warnings, isEmpty);
     });
 

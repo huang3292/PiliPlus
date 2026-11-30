@@ -98,7 +98,9 @@ abstract final class FilterMigration {
         a.enabled != b.enabled ||
         a.action != b.action ||
         a.conditions.length != 1 ||
-        b.conditions.length != 1) {
+        b.conditions.length != 1 ||
+        !_sameContexts(a.videoContexts, b.videoContexts) ||
+        !_sameContexts(a.dynamicContexts, b.dynamicContexts)) {
       return false;
     }
     final x = a.conditions.single;
@@ -109,6 +111,11 @@ abstract final class FilterMigration {
         x.matchOrig == y.matchOrig &&
         x.values.length == y.values.length &&
         x.values.first == y.values.first;
+  }
+
+  static bool _sameContexts<T>(Set<T>? a, Set<T>? b) {
+    if (a == null || b == null) return a == b;
+    return a.length == b.length && a.containsAll(b);
   }
 
   /// v1 的一条规则 = 一个字段 + 一种匹配 + 一个值。字段名和匹配方式在

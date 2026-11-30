@@ -2,6 +2,7 @@ import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/dialog/export_import.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/pages/filter_rules/controller.dart';
+import 'package:PiliPlus/pages/filter_rules/default_settings.dart';
 import 'package:PiliPlus/pages/filter_rules/rule_editor.dart';
 import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
@@ -55,6 +56,11 @@ class _FilterRulesPageState extends State<FilterRulesPage>
       appBar: AppBar(
         title: const Text('本地隐藏'),
         actions: [
+          IconButton(
+            tooltip: '默认隐藏设置',
+            icon: const Icon(Icons.tune),
+            onPressed: () => showDefaultHideSettingsDialog(context),
+          ),
           IconButton(
             tooltip: '导入/导出规则',
             icon: const Icon(Icons.import_export),
@@ -254,9 +260,29 @@ class _FilterRulesPageState extends State<FilterRulesPage>
         .map((target) => target.label)
         .join('、');
     final scopes = [current.label, if (others.isNotEmpty) others].join('、');
+    final video = rule.targets.contains(FilterTarget.video)
+        ? ' · 视频场景：${_contextLabels(rule.videoContexts, VideoContext.values, (value) => value.label)}'
+        : '';
+    final dynamic = rule.targets.contains(FilterTarget.dyn)
+        ? ' · 动态场景：${_contextLabels(rule.dynamicContexts, DynamicContext.values, (value) => value.label)}'
+        : '';
     return '范围：$scopes'
+        '$video'
+        '$dynamic'
         ' · ${rule.actionLabel}'
         '${rule.enabled ? '' : '（已停用）'}';
+  }
+
+  String _contextLabels<T extends Enum>(
+    Set<T>? values,
+    List<T> all,
+    String Function(T) label,
+  ) {
+    if (values == null) return '全部';
+    return [
+      for (final value in all)
+        if (values.contains(value)) label(value),
+    ].join('、');
   }
 
   void _add() {
@@ -274,6 +300,12 @@ class _FilterRulesPageState extends State<FilterRulesPage>
             values: const [''],
           ),
         ],
+        videoContexts: target == FilterTarget.video
+            ? {...FilterStore.defaults.videoContexts}
+            : null,
+        dynamicContexts: target == FilterTarget.dyn
+            ? {...FilterStore.defaults.dynamicContexts}
+            : null,
       ),
       onSave: (rule) {
         _controller.upsert(rule);

@@ -40,7 +40,7 @@ class FilterRulesController extends GetxController {
   void _sync() {
     final config = FilterStore.config;
     rules.value = config.rules;
-    exempts.value = config.exempts;
+    exempts.value = FilterStore.activeExempts;
     display.value = config.display;
     notes.value = config.warnings;
   }
@@ -88,7 +88,7 @@ class FilterRulesController extends GetxController {
         incomingOfficial.isEmpty) {
       throw Exception('文件里没有可用于当前账号的规则');
     }
-    final conflicts = FilterStore.config.exempts.where(
+    final conflicts = FilterStore.activeExempts.where(
       (entry) =>
           incoming.rules.any((rule) => rule.targetsUid(entry.uid)) ||
           incomingOfficial.any((item) => item.uid == entry.uid),
@@ -99,7 +99,6 @@ class FilterRulesController extends GetxController {
     final merged = [...rules];
     final known = merged.map(_signature).toSet();
     final ruleCount = rules.length;
-    final exemptCount = exempts.length;
     var id = nextId();
     for (final rule in incoming.rules) {
       if (known.add(_signature(rule))) {
@@ -111,17 +110,30 @@ class FilterRulesController extends GetxController {
             conditions: rule.conditions,
             action: rule.action,
             source: rule.source,
+            videoContexts: rule.videoContexts,
+            dynamicContexts: rule.dynamicContexts,
           ),
         );
       }
     }
-    final mergedExempts = [...exempts];
-    final knownUids = mergedExempts.map((e) => e.uid).toSet();
+    final mergedExempts = [...FilterStore.config.exempts];
+    final knownUids = FilterStore.activeExempts.map((e) => e.uid).toSet();
+    var importedExemptCount = 0;
     for (final exempt in incoming.exempts) {
+      if (exempt.accountMid != null &&
+          exempt.accountMid != Accounts.main.mid) {
+        continue;
+      }
       if (knownUids.add(exempt.uid)) {
         mergedExempts.add(
-          FilterExempt(id: id++, uid: exempt.uid, name: exempt.name),
+          FilterExempt(
+            id: id++,
+            uid: exempt.uid,
+            name: exempt.name,
+            accountMid: Accounts.main.mid,
+          ),
         );
+        importedExemptCount++;
       }
     }
     final mergedOfficial = [...FilterStore.config.officialBlacklist];
@@ -137,7 +149,7 @@ class FilterRulesController extends GetxController {
     incoming.display.forEach((target, action) => display[target] ??= action);
 
     final importedRules = merged.length - ruleCount;
-    final importedExempts = mergedExempts.length - exemptCount;
+    final importedExempts = importedExemptCount;
     await FilterStore.save(
       FilterConfig(
         rules: merged,
@@ -160,6 +172,12 @@ class FilterRulesController extends GetxController {
     SmartDialog.showToast('新增了 $importedRules 条规则、$importedExempts 条例外');
   }
 
+  static List<String>? _contextNames<T extends Enum>(Set<T>? values) {
+    if (values == null) return null;
+    final list = values.toList()..sort((a, b) => a.index - b.index);
+    return [for (final value in list) value.name];
+  }
+
   static String _signature(FilterRule rule) => jsonEncode({
     'on': rule.enabled,
     'targets': [
@@ -170,5 +188,7 @@ class FilterRulesController extends GetxController {
     'conditions': [for (final condition in rule.conditions) condition.toJson()],
     'action': rule.action?.name,
     'source': rule.source.name,
+    'videoContexts': _contextNames(rule.videoContexts),
+    'dynamicContexts': _contextNames(rule.dynamicContexts),
   });
 }

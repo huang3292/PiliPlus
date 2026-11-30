@@ -35,6 +35,10 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
   late final Set<FilterTarget> _targets;
   late List<FilterCondition> _conditions;
   late FilterAction? _action;
+  late Set<VideoContext> _videoContexts;
+  late Set<DynamicContext> _dynamicContexts;
+  late bool _videoContextsTouched;
+  late bool _dynamicContextsTouched;
   final _sampleController = TextEditingController();
 
   FilterRule get _draft => FilterRule(
@@ -44,6 +48,8 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
     conditions: [for (final condition in _conditions) condition],
     action: _action,
     source: widget.rule.source,
+    videoContexts: _videoContextsTouched ? {..._videoContexts} : null,
+    dynamicContexts: _dynamicContextsTouched ? {..._dynamicContexts} : null,
   );
 
   String? get _problem => _draft.problem();
@@ -55,6 +61,12 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
     _targets = {...widget.rule.targets};
     _conditions = [...widget.rule.conditions];
     _action = widget.rule.action;
+    _videoContexts = {...?widget.rule.videoContexts};
+    _dynamicContexts = {...?widget.rule.dynamicContexts};
+    _videoContextsTouched = widget.rule.videoContexts != null;
+    _dynamicContextsTouched = widget.rule.dynamicContexts != null;
+    if (!_videoContextsTouched) _videoContexts.addAll(VideoContext.values);
+    if (!_dynamicContextsTouched) _dynamicContexts.addAll(DynamicContext.values);
     _sampleController.addListener(_onSampleChanged);
   }
 
@@ -145,7 +157,7 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
   Future<void> _confirm() async {
     final draft = _draft;
     if (draft.problem() != null) return;
-    final conflicts = FilterStore.config.exempts.where(
+    final conflicts = FilterStore.activeExempts.where(
       (entry) => draft.targetsUid(entry.uid),
     );
     if (!await confirmExemptConflicts(context, conflicts, action: '保存这条隐藏规则')) {
@@ -186,6 +198,52 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
                     }
                   }),
                 ),
+              if (_targets.contains(FilterTarget.video)) ...[
+                _label('视频生效场景'),
+                if (!_videoContextsTouched)
+                  _note('旧规则当前默认全部视频场景；改动后只生效勾选场景'),
+                for (final context in VideoContext.values)
+                  CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      context.label,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    value: _videoContexts.contains(context),
+                    onChanged: (value) => setState(() {
+                      _videoContextsTouched = true;
+                      if (value ?? false) {
+                        _videoContexts.add(context);
+                      } else {
+                        _videoContexts.remove(context);
+                      }
+                    }),
+                  ),
+              ],
+              if (_targets.contains(FilterTarget.dyn)) ...[
+                _label('动态生效场景'),
+                if (!_dynamicContextsTouched)
+                  _note('旧规则当前默认全部动态场景；改动后只生效勾选场景'),
+                for (final context in DynamicContext.values)
+                  CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      context.label,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    value: _dynamicContexts.contains(context),
+                    onChanged: (value) => setState(() {
+                      _dynamicContextsTouched = true;
+                      if (value ?? false) {
+                        _dynamicContexts.add(context);
+                      } else {
+                        _dynamicContexts.remove(context);
+                      }
+                    }),
+                  ),
+              ],
               Divider(color: theme.colorScheme.outlineVariant),
               _label('条件（全部满足才命中）'),
               if (_conditions.isEmpty)
@@ -291,7 +349,16 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
     String sample,
     ThemeData theme,
   ) {
-    final decision = engine.preview(target: target, sample: sample);
+    final decision = engine.preview(
+      target: target,
+      sample: sample,
+      videoContext: _videoContexts.isEmpty
+          ? VideoContext.other
+          : _videoContexts.first,
+      dynamicContext: _dynamicContexts.isEmpty
+          ? DynamicContext.main
+          : _dynamicContexts.first,
+    );
     return _note(
       '${target.label}：${decision.isHidden ? '会隐藏（${decision.reason}）' : '不会隐藏'}',
       decision.isHidden ? theme.colorScheme.error : theme.colorScheme.outline,

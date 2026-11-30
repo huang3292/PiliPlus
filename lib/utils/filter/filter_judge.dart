@@ -40,6 +40,8 @@ abstract final class FilterJudge {
   static FilterDecision decide({
     required FilterTarget target,
     required FilterSubject subject,
+    VideoContext videoContext = VideoContext.other,
+    DynamicContext dynamicContext = DynamicContext.main,
   }) {
     ensureAccount();
     if (!FilterStore.engine.hasActiveRules && !blacklisted(subject.uid)) {
@@ -50,6 +52,9 @@ abstract final class FilterJudge {
       subject: subject,
       blacklisted: blacklisted(subject.uid),
       useOfficialBlacklist: _officialMirrorActive,
+      accountMid: Accounts.main.mid,
+      videoContext: videoContext,
+      dynamicContext: dynamicContext,
     );
   }
 

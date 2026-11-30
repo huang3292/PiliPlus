@@ -25,6 +25,8 @@ FilterRule rule(
   bool enabled = true,
   FilterAction? action,
   FilterSource source = FilterSource.manual,
+  Set<VideoContext>? videoContexts,
+  Set<DynamicContext>? dynamicContexts,
 }) {
   return FilterRule(
     id: id,
@@ -33,6 +35,8 @@ FilterRule rule(
     enabled: enabled,
     action: action,
     source: source,
+    videoContexts: videoContexts,
+    dynamicContexts: dynamicContexts,
   );
 }
 
@@ -65,6 +69,159 @@ void main() {
     replyContent: '这个广告真长',
     level: 3,
   );
+
+  group('场景与冲突优先级', () {
+    test('视频规则只命中勾选场景，旧规则默认全部', () {
+      final limited = engine([
+        rule(
+          FilterTarget.video,
+          cond(FilterField.uid, FilterOp.equals, ['12345']),
+          videoContexts: const {VideoContext.recommend},
+        ),
+      ]);
+      expect(
+        limited
+            .decide(
+              target: FilterTarget.video,
+              subject: video,
+              videoContext: VideoContext.recommend,
+            )
+            .isHidden,
+        isTrue,
+      );
+      expect(
+        limited
+            .decide(
+              target: FilterTarget.video,
+              subject: video,
+              videoContext: VideoContext.hot,
+            )
+            .isHidden,
+        isFalse,
+      );
+      expect(
+        engine([
+          rule(
+            FilterTarget.video,
+            cond(FilterField.uid, FilterOp.equals, ['12345']),
+          ),
+        ])
+            .decide(
+              target: FilterTarget.video,
+              subject: video,
+              videoContext: VideoContext.favorite,
+            )
+            .isHidden,
+        isTrue,
+      );
+    });
+
+    test('动态规则只命中勾选场景', () {
+      final limited = engine([
+        rule(
+          FilterTarget.dyn,
+          cond(FilterField.uid, FilterOp.equals, ['12345']),
+          dynamicContexts: const {DynamicContext.repost},
+        ),
+      ]);
+      expect(
+        limited
+            .decide(
+              target: FilterTarget.dyn,
+              subject: const FilterSubject(uid: 12345),
+              dynamicContext: DynamicContext.repost,
+            )
+            .isHidden,
+        isTrue,
+      );
+      expect(
+        limited
+            .decide(
+              target: FilterTarget.dyn,
+              subject: const FilterSubject(uid: 12345),
+              dynamicContext: DynamicContext.main,
+            )
+            .isHidden,
+        isFalse,
+      );
+    });
+
+    test('同层级多规则命中取更严格动作', () {
+      final rules = [
+        rule(
+          FilterTarget.reply,
+          cond(FilterField.uid, FilterOp.equals, ['12345']),
+          id: 1,
+          action: FilterAction.collapse,
+        ),
+        rule(
+          FilterTarget.reply,
+          cond(FilterField.replyContent, FilterOp.contains, ['广告']),
+          id: 2,
+          action: FilterAction.remove,
+        ),
+      ];
+      expect(
+        engine(rules).decide(target: FilterTarget.reply, subject: reply).action,
+        FilterAction.remove,
+      );
+      expect(
+        engine(rules.reversed.toList())
+            .decide(target: FilterTarget.reply, subject: reply)
+            .action,
+        FilterAction.remove,
+      );
+    });
+
+    test('白名单按账号隔离，旧全局例外仍兼容', () {
+      final rules = [
+        rule(
+          FilterTarget.reply,
+          cond(FilterField.uid, FilterOp.equals, ['12345']),
+          action: FilterAction.remove,
+        ),
+      ];
+      final scoped = engine(
+        rules,
+        exempts: const [
+          FilterExempt(id: 1, uid: 12345, accountMid: 1),
+        ],
+      );
+      expect(
+        scoped
+            .decide(
+              target: FilterTarget.reply,
+              subject: reply,
+              accountMid: 1,
+            )
+            .isHidden,
+        isFalse,
+      );
+      expect(
+        scoped
+            .decide(
+              target: FilterTarget.reply,
+              subject: reply,
+              accountMid: 2,
+            )
+            .isHidden,
+        isTrue,
+      );
+      expect(
+        engine(
+          rules,
+          exempts: const [FilterExempt(id: 1, uid: 12345)],
+        )
+            .decide(
+              target: FilterTarget.reply,
+              subject: reply,
+              accountMid: 2,
+            )
+            .isHidden,
+        isFalse,
+      );
+    });
+  });
 
   group('文本条件', () {
     test('包含默认忽略大小写', () {
@@ -730,6 +887,7 @@ void main() {
               cond(FilterField.uid, FilterOp.between, ['1', '9999']),
             ],
             action: FilterAction.remove,
+            dynamicContexts: const {DynamicContext.main, DynamicContext.repost},
           ),
           FilterRule(
             id: 4,
@@ -754,7 +912,9 @@ void main() {
             ],
           ),
         ],
-        exempts: const [FilterExempt(id: 2, uid: 42, name: '好友')],
+        exempts: const [
+          FilterExempt(id: 2, uid: 42, name: '好友', accountMid: 123),
+        ],
         officialBlacklist: const [FilterExempt(id: 3, uid: 99, name: '黑名单')],
         officialAccountMid: 123,
         display: const {FilterTarget.video: FilterAction.remove},
@@ -771,16 +931,60 @@ void main() {
       });
       expect(decoded.rules.first.conditions, hasLength(2));
       expect(decoded.rules.first.action, FilterAction.remove);
+      expect(decoded.rules.first.dynamicContexts, {
+        DynamicContext.main,
+        DynamicContext.repost,
+      });
       expect(decoded.rules[1].source, FilterSource.local);
       expect(decoded.rules[1].conditions.single.matchOrig, isFalse);
       expect(decoded.rules.last.conditions.first.field, FilterField.uidSet);
       expect(decoded.rules.last.conditions.last.field, FilterField.itemId);
       expect(decoded.exempts.single.name, '好友');
+      expect(decoded.exempts.single.accountMid, 123);
       expect(decoded.officialBlacklist.single.uid, 99);
       expect(decoded.officialAccountMid, 123);
       expect(decoded.legacySnapshot['banWordForReply'], '剧透');
       expect(decoded.actionFor(FilterTarget.video), FilterAction.remove);
       expect(decoded.actionFor(FilterTarget.reply), FilterAction.collapse);
+    });
+
+    test('视频场景和动态场景能原样存回去', () {
+      final config = FilterConfig(
+        rules: [
+          FilterRule(
+            id: 1,
+            targets: const {FilterTarget.video, FilterTarget.dyn},
+            conditions: [cond(FilterField.uid, FilterOp.equals, ['1'])],
+            videoContexts: const {VideoContext.search, VideoContext.space},
+            dynamicContexts: const {DynamicContext.search},
+          ),
+        ],
+      );
+      final decoded = FilterConfig.fromJson(
+        jsonDecode(jsonEncode(config)) as Map,
+      );
+      expect(decoded.rules.single.videoContexts, {
+        VideoContext.search,
+        VideoContext.space,
+      });
+      expect(decoded.rules.single.dynamicContexts, {DynamicContext.search});
+    });
+
+    test('旧 v2 规则缺少场景字段时按全部场景', () {
+      final decoded = FilterConfig.fromJson({
+        'version': 2,
+        'rules': [
+          {
+            'targets': ['video', 'dyn'],
+            'conditions': [
+              {'field': 'uid', 'op': 'equals', 'values': ['1']},
+            ],
+          },
+        ],
+      });
+      expect(decoded.rules.single.videoContexts, isNull);
+      expect(decoded.rules.single.dynamicContexts, isNull);
+      expect(decoded.rules.single.problem(), isNull);
     });
 
     test('认不出的字段丢掉并留下说明', () {

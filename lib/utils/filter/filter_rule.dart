@@ -40,7 +40,42 @@ enum FilterAction {
   const FilterAction(this.label);
   final String label;
 
+  int get strictness => switch (this) {
+    FilterAction.placeholder => 1,
+    FilterAction.collapse => 2,
+    FilterAction.remove => 3,
+  };
+
   static FilterAction? parse(Object? value) => _parse(values, value);
+}
+
+enum VideoContext {
+  recommend('首页推荐'),
+  hot('热门相关'),
+  related('相关视频'),
+  favorite('收藏夹 / 播放队列'),
+  search('视频搜索'),
+  space('UP 主空间'),
+  subscription('订阅'),
+  other('其他视频列表');
+
+  const VideoContext(this.label);
+
+  final String label;
+
+  static VideoContext? parse(Object? value) => _parse(values, value);
+}
+
+enum DynamicContext {
+  main('主动态'),
+  repost('转发列表'),
+  search('搜索动态');
+
+  const DynamicContext(this.label);
+
+  final String label;
+
+  static DynamicContext? parse(Object? value) => _parse(values, value);
 }
 
 /// 隐藏是谁要求的，用来说明「为什么这条被藏了」和优先级。
@@ -377,6 +412,12 @@ class FilterRule {
   final FilterAction? action;
   final FilterSource source;
 
+  /// null 表示旧规则或明确选择全部视频场景。
+  final Set<VideoContext>? videoContexts;
+
+  /// null 表示旧规则或明确选择全部动态场景。
+  final Set<DynamicContext>? dynamicContexts;
+
   const FilterRule({
     required this.id,
     required this.targets,
@@ -384,6 +425,8 @@ class FilterRule {
     this.enabled = true,
     this.action,
     this.source = FilterSource.manual,
+    this.videoContexts,
+    this.dynamicContexts,
   });
 
   bool get isRegex => conditions.any(
@@ -419,6 +462,16 @@ class FilterRule {
   String? problem() {
     if (targets.isEmpty) return '至少选一个生效范围';
     if (conditions.isEmpty) return '至少添加一个条件';
+    if (targets.contains(FilterTarget.video) &&
+        videoContexts != null &&
+        videoContexts!.isEmpty) {
+      return '至少选择一个视频生效场景';
+    }
+    if (targets.contains(FilterTarget.dyn) &&
+        dynamicContexts != null &&
+        dynamicContexts!.isEmpty) {
+      return '至少选择一个动态生效场景';
+    }
     for (final condition in conditions) {
       final broken = condition.problem();
       if (broken != null) return broken;
@@ -511,6 +564,10 @@ class FilterRule {
     'conditions': conditions.map((e) => e.toJson()).toList(),
     if (action != null) 'action': action!.name,
     'source': source.name,
+    if (videoContexts != null)
+      'videoContexts': videoContexts!.map((e) => e.name).toList(),
+    if (dynamicContexts != null)
+      'dynamicContexts': dynamicContexts!.map((e) => e.name).toList(),
   };
 
   static FilterRule? fromJson(Map<dynamic, dynamic> json) {
@@ -532,8 +589,23 @@ class FilterRule {
       conditions: conditions,
       action: FilterAction.parse(json['action']),
       source: FilterSource.parse(json['source']) ?? FilterSource.manual,
+      videoContexts: _contexts(json['videoContexts'], VideoContext.values),
+      dynamicContexts: _contexts(
+        json['dynamicContexts'],
+        DynamicContext.values,
+      ),
     );
     return rule.problem() == null ? rule : null;
+  }
+
+  static Set<T>? _contexts<T extends Enum>(Object? raw, List<T> values) {
+    if (raw == null) return null;
+    if (raw is! List) return <T>{};
+    return <T>{
+      for (final item in raw)
+        for (final value in values)
+          if (item == value.name) value,
+    };
   }
 
   static List<FilterCondition>? _conditions(Object? raw) {
@@ -557,12 +629,23 @@ class FilterExempt {
   /// 只用来显示是谁，不参与匹配（昵称可以改，按昵称放行会误放）。
   final String name;
 
-  const FilterExempt({required this.id, required this.uid, this.name = ''});
+  /// null 表示旧版本全局例外；新例外按账号隔离。
+  final int? accountMid;
+
+  const FilterExempt({
+    required this.id,
+    required this.uid,
+    this.name = '',
+    this.accountMid,
+  });
+
+  bool matchesAccount(int? mid) => accountMid == null || accountMid == mid;
 
   Map<String, dynamic> toJson() => {
     'id': id,
     'uid': uid,
     if (name.isNotEmpty) 'name': name,
+    if (accountMid != null) 'accountMid': accountMid,
   };
 
   static FilterExempt? fromJson(Map<dynamic, dynamic> json) {
@@ -576,12 +659,13 @@ class FilterExempt {
       id: json['id'] is int ? json['id'] as int : 0,
       uid: uid,
       name: json['name'] is String ? json['name'] as String : '',
+      accountMid: json['accountMid'] is int ? json['accountMid'] as int : null,
     );
   }
 }
 
 class FilterConfig {
-  static const currentVersion = 2;
+  static const currentVersion = 3;
 
   final int version;
   final List<FilterRule> rules;
@@ -621,6 +705,7 @@ class FilterConfig {
       rules.any((rule) => rule.enabled) || officialBlacklist.isNotEmpty;
 
   FilterConfig copyWith({
+    int? version,
     List<FilterRule>? rules,
     List<FilterExempt>? exempts,
     List<FilterExempt>? officialBlacklist,
@@ -629,6 +714,7 @@ class FilterConfig {
     List<String>? warnings,
     Map<String, String>? legacySnapshot,
   }) => FilterConfig(
+    version: version ?? this.version,
     rules: rules ?? this.rules,
     exempts: exempts ?? this.exempts,
     officialBlacklist: officialBlacklist ?? this.officialBlacklist,

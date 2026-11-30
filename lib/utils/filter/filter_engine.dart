@@ -153,14 +153,26 @@ class FilterEngine {
     required FilterSubject subject,
     bool blacklisted = false,
     bool useOfficialBlacklist = true,
+    int? accountMid,
+    VideoContext videoContext = VideoContext.other,
+    DynamicContext dynamicContext = DynamicContext.main,
   }) {
     for (final exempt in _config.exempts) {
-      if (exempt.uid == subject.uid && subject.uid != null) {
+      if (exempt.uid == subject.uid &&
+          subject.uid != null &&
+          exempt.matchesAccount(accountMid)) {
         return const FilterDecision.pass();
       }
     }
 
-    final explicit = _firstHit(target, subject, explicitOnly: true);
+    final explicit = _firstHit(
+      target,
+      subject,
+      explicitOnly: true,
+      accountMid: accountMid,
+      videoContext: videoContext,
+      dynamicContext: dynamicContext,
+    );
     if (explicit != null) return explicit;
 
     final official =
@@ -181,6 +193,9 @@ class FilterEngine {
       subject,
       explicitOnly: false,
       legacyOnly: false,
+      accountMid: accountMid,
+      videoContext: videoContext,
+      dynamicContext: dynamicContext,
     );
     if (general != null) return general;
 
@@ -189,6 +204,9 @@ class FilterEngine {
       subject,
       explicitOnly: false,
       legacyOnly: true,
+      accountMid: accountMid,
+      videoContext: videoContext,
+      dynamicContext: dynamicContext,
     );
     if (legacy != null) return legacy;
     return const FilterDecision.pass();
@@ -199,13 +217,25 @@ class FilterEngine {
     FilterSubject subject, {
     required bool explicitOnly,
     bool legacyOnly = false,
+    required int? accountMid,
+    required VideoContext videoContext,
+    required DynamicContext dynamicContext,
   }) {
+    FilterDecision? best;
     for (final rule in _config.rules) {
       if (!rule.enabled || !rule.targets.contains(target)) continue;
       if (rule.source.isExplicit != explicitOnly) continue;
       if ((rule.source == FilterSource.legacy) != legacyOnly) continue;
-      if (!_ruleHits(rule, subject, target)) continue;
-      return FilterDecision.hidden(
+      if (!_ruleHits(
+        rule,
+        subject,
+        target,
+        videoContext: videoContext,
+        dynamicContext: dynamicContext,
+      )) {
+        continue;
+      }
+      final decision = FilterDecision.hidden(
         action: rule.action ?? _config.actionFor(target),
         rule: rule,
         source: rule.source,
@@ -213,12 +243,32 @@ class FilterEngine {
             ? '旧关键词：${rule.summary}'
             : rule.summary,
       );
+      if (best == null ||
+          decision.action!.strictness > best.action!.strictness) {
+        best = decision;
+      }
     }
-    return null;
+    return best;
   }
 
   /// 一条规则里的条件是「且」关系。
-  bool _ruleHits(FilterRule rule, FilterSubject subject, FilterTarget target) {
+  bool _ruleHits(
+    FilterRule rule,
+    FilterSubject subject,
+    FilterTarget target, {
+    required VideoContext videoContext,
+    required DynamicContext dynamicContext,
+  }) {
+    if (target == FilterTarget.video &&
+        rule.videoContexts != null &&
+        !rule.videoContexts!.contains(videoContext)) {
+      return false;
+    }
+    if (target == FilterTarget.dyn &&
+        rule.dynamicContexts != null &&
+        !rule.dynamicContexts!.contains(dynamicContext)) {
+      return false;
+    }
     for (final condition in rule.conditions) {
       if (!_conditionHits(condition, subject, target)) return false;
     }
@@ -388,6 +438,8 @@ class FilterEngine {
   FilterDecision preview({
     required FilterTarget target,
     required String sample,
+    VideoContext videoContext = VideoContext.other,
+    DynamicContext dynamicContext = DynamicContext.main,
   }) => decide(
     target: target,
     subject: FilterSubject(
@@ -403,5 +455,7 @@ class FilterEngine {
       videoZone: sample,
       level: int.tryParse(sample),
     ),
+    videoContext: videoContext,
+    dynamicContext: dynamicContext,
   );
 }

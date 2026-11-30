@@ -1,9 +1,11 @@
 import 'dart:convert';
 
+import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/filter/filter_engine.dart';
 import 'package:PiliPlus/utils/filter/filter_marks.dart';
 import 'package:PiliPlus/utils/filter/filter_migration.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
+import 'package:PiliPlus/utils/filter/hide_defaults.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:flutter/foundation.dart';
@@ -37,6 +39,7 @@ class HideTransaction {
 abstract final class FilterStore {
   static FilterConfig _config = FilterConfig.empty;
   static FilterEngine _engine = FilterEngine(_config);
+  static HideDefaults _defaults = HideDefaults.initial;
 
   /// 规则、例外、官方黑名单或显示设置一变就 +1；规则页和已渲染卡片/动态
   /// 靠它刷新，评论则在 build 时按 rpid 重算。
@@ -44,11 +47,14 @@ abstract final class FilterStore {
 
   static FilterEngine get engine => _engine;
   static FilterConfig get config => _config;
+  static HideDefaults get defaults => _defaults;
 
-  /// 迁移过程中丢掉/改写的东西，界面上要能让用户看见。
-  static List<String> get notes => _config.warnings;
+  static List<FilterExempt> get activeExempts => _config.exempts
+      .where((exempt) => exempt.matchesAccount(Accounts.main.mid))
+      .toList(growable: false);
 
   static Future<void> load() async {
+    _loadDefaults();
     try {
       _config = await _migrate();
     } on Object {
@@ -58,6 +64,36 @@ abstract final class FilterStore {
     }
     _refresh();
   }
+
+  static void _loadDefaults() {
+    final raw = GStorage.setting.get(
+      SettingBoxKey.hideDefaults,
+      defaultValue: '',
+    );
+    if (raw is! String || raw.trim().isEmpty) {
+      _defaults = HideDefaults.initial;
+      return;
+    }
+    try {
+      final decoded = _tryJson(raw);
+      _defaults = decoded is Map
+          ? HideDefaults.fromJson(decoded)
+          : HideDefaults.initial;
+    } on Object {
+      _defaults = HideDefaults.initial;
+    }
+  }
+
+  static Future<void> saveDefaults(HideDefaults defaults) async {
+    await GStorage.setting.put(
+      SettingBoxKey.hideDefaults,
+      jsonEncode(defaults),
+    );
+    _defaults = defaults;
+  }
+
+  /// 迁移过程中丢掉/改写的东西，界面上要能让用户看见。
+  static List<String> get notes => _config.warnings;
 
   static Future<void> save(FilterConfig config) async {
     await GStorage.setting.put(SettingBoxKey.filterRules, jsonEncode(config));
@@ -110,12 +146,22 @@ abstract final class FilterStore {
               ? decoded['version'] as int
               : 1;
           if (version < FilterConfig.currentVersion) {
-            await backup(SettingBoxKey.filterRulesBackup, raw, overwrite: true);
-            config =
-                FilterMigration.v1(decoded) ??
-                FilterConfig(
-                  warnings: const ['旧规则迁移失败，原始内容已备份，按空规则处理'],
-                );
+            await backup(
+              SettingBoxKey.filterRulesBackup,
+              raw,
+              overwrite: true,
+            );
+            if (version <= 1) {
+              config =
+                  FilterMigration.v1(decoded) ??
+                  FilterConfig(
+                    warnings: const ['旧规则迁移失败，原始内容已备份，按空规则处理'],
+                  );
+            } else {
+              config = FilterConfig.fromJson(
+                decoded,
+              ).copyWith(version: FilterConfig.currentVersion);
+            }
             changed = true;
           } else {
             config = FilterConfig.fromJson(decoded);
@@ -257,6 +303,8 @@ abstract final class FilterStore {
       conditions: old.conditions,
       action: old.action,
       source: old.source,
+      videoContexts: old.videoContexts,
+      dynamicContexts: old.dynamicContexts,
     );
     await save(_config.copyWith(rules: rules));
   }
@@ -279,6 +327,9 @@ abstract final class FilterStore {
     int uid,
     Set<FilterTarget> targets, {
     String name = '',
+    FilterAction? action,
+    Set<VideoContext>? videoContexts,
+    Set<DynamicContext>? dynamicContexts,
   }) async {
     if (uid <= 0 || targets.isEmpty) throw ArgumentError('UID 和范围不能为空');
     final rules = [..._config.rules];
@@ -305,14 +356,25 @@ abstract final class FilterStore {
                 values: ['$uid'],
               ),
             ],
+            action: action,
+            videoContexts: videoContexts,
+            dynamicContexts: dynamicContexts,
           )
         : FilterRule(
             id: previous.id,
             enabled: true,
             targets: {...previous.targets, ...targets},
             conditions: previous.conditions,
-            action: previous.action,
+            action: action ?? previous.action,
             source: previous.source,
+            videoContexts: _mergeContexts(
+              previous.videoContexts,
+              videoContexts,
+            ),
+            dynamicContexts: _mergeContexts(
+              previous.dynamicContexts,
+              dynamicContexts,
+            ),
           );
     final changed = previous == null || !_sameRule(previous, post);
     if (created) {
@@ -342,6 +404,9 @@ abstract final class FilterStore {
     FilterTarget target,
     int itemId, {
     int? uid,
+    FilterAction? action,
+    Set<VideoContext>? videoContexts,
+    Set<DynamicContext>? dynamicContexts,
   }) async {
     if (itemId <= 0) throw ArgumentError.value(itemId, 'itemId');
     final post = FilterRule(
@@ -361,6 +426,9 @@ abstract final class FilterStore {
             values: ['$uid'],
           ),
       ],
+      action: action,
+      videoContexts: videoContexts,
+      dynamicContexts: dynamicContexts,
     );
     await save(_config.copyWith(rules: [..._config.rules, post]));
     return HideTransaction(
@@ -418,11 +486,23 @@ abstract final class FilterStore {
     for (var i = 0; i < a.length; i++) {
       if (a[i].id != b[i].id ||
           a[i].uid != b[i].uid ||
-          a[i].name != b[i].name) {
+          a[i].name != b[i].name ||
+          a[i].accountMid != b[i].accountMid) {
         return false;
       }
     }
     return true;
+  }
+
+  static Set<T>? _mergeContexts<T>(Set<T>? previous, Set<T>? next) {
+    if (previous == null) return null;
+    if (next == null) return {...previous};
+    return {...previous, ...next};
+  }
+
+  static bool _sameContexts<T>(Set<T>? a, Set<T>? b) {
+    if (a == null || b == null) return a == b;
+    return a.length == b.length && a.containsAll(b);
   }
 
   static bool _sameRule(FilterRule a, FilterRule b) {
@@ -432,7 +512,9 @@ abstract final class FilterStore {
         a.source != b.source ||
         a.targets.length != b.targets.length ||
         !a.targets.containsAll(b.targets) ||
-        a.conditions.length != b.conditions.length) {
+        a.conditions.length != b.conditions.length ||
+        !_sameContexts(a.videoContexts, b.videoContexts) ||
+        !_sameContexts(a.dynamicContexts, b.dynamicContexts)) {
       return false;
     }
     for (var i = 0; i < a.conditions.length; i++) {
@@ -497,12 +579,15 @@ abstract final class FilterStore {
 
   // ---------------------------------------------------------------- 例外
 
-  static bool isExempt(int uid) =>
-      _config.exempts.any((exempt) => exempt.uid == uid);
+  static bool isExempt(int uid) => _config.exempts.any(
+    (exempt) => exempt.uid == uid && exempt.matchesAccount(Accounts.main.mid),
+  );
 
   static FilterExempt? exemptOf(int uid) {
     for (final exempt in _config.exempts) {
-      if (exempt.uid == uid) return exempt;
+      if (exempt.uid == uid && exempt.matchesAccount(Accounts.main.mid)) {
+        return exempt;
+      }
     }
     return null;
   }
@@ -513,7 +598,12 @@ abstract final class FilterStore {
       _config.copyWith(
         exempts: [
           ..._config.exempts,
-          FilterExempt(id: _nextExemptId(), uid: uid, name: name),
+          FilterExempt(
+            id: _nextExemptId(),
+            uid: uid,
+            name: name,
+            accountMid: Accounts.main.mid,
+          ),
         ],
       ),
     );
@@ -524,7 +614,9 @@ abstract final class FilterStore {
       _config.copyWith(
         exempts: [..._config.exempts]
           ..removeWhere(
-            (exempt) => exempt.uid == uid,
+            (exempt) =>
+                exempt.uid == uid &&
+                exempt.matchesAccount(Accounts.main.mid),
           ),
       ),
     );
@@ -535,8 +627,15 @@ abstract final class FilterStore {
     final exempts = [..._config.exempts];
     var changed = false;
     for (var i = 0; i < exempts.length; i++) {
-      if (exempts[i].uid == uid && exempts[i].name.isEmpty) {
-        exempts[i] = FilterExempt(id: exempts[i].id, uid: uid, name: name);
+      if (exempts[i].uid == uid &&
+          exempts[i].name.isEmpty &&
+          exempts[i].matchesAccount(Accounts.main.mid)) {
+        exempts[i] = FilterExempt(
+          id: exempts[i].id,
+          uid: uid,
+          name: name,
+          accountMid: exempts[i].accountMid,
+        );
         changed = true;
       }
     }
