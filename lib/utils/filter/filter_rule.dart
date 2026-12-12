@@ -149,19 +149,24 @@ enum FilterField {
     FilterFieldKind.number,
     {FilterTarget.reply, FilterTarget.video, FilterTarget.dyn},
   ),
-  level('用户等级', FilterFieldKind.number, {FilterTarget.reply}),
+  level('用户等级', FilterFieldKind.number, {
+    FilterTarget.reply,
+    FilterTarget.video,
+  }),
   official('认证状态', FilterFieldKind.choice, {
     FilterTarget.reply,
+    FilterTarget.video,
     FilterTarget.dyn,
   }),
   vipType('大会员类型', FilterFieldKind.choice, {
     FilterTarget.reply,
+    FilterTarget.video,
     FilterTarget.dyn,
   }),
   vipEffective(
     '有效大会员',
     FilterFieldKind.toggle,
-    {FilterTarget.reply, FilterTarget.dyn},
+    {FilterTarget.reply, FilterTarget.video, FilterTarget.dyn},
   );
 
   const FilterField(this.label, this.kind, this._targets);

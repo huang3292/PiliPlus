@@ -51,11 +51,25 @@ abstract final class DynRepostFilter {
     );
   }
 
-  static FilterDecision decide(DynamicItem item) => FilterJudge.decide(
-    target: FilterTarget.dyn,
-    subject: subjectFor(item),
-    dynamicContext: DynamicContext.repost,
-  );
+  /// 转发列表的接口只给原文作者的昵称（`orig_name`），拿不到 UID，所以原文
+  /// 作者只能按昵称匹配；EXAMPLE：按 UID 的规则只作用于转发者本人。
+  static FilterSubject? origSubjectFor(DynamicItem item) {
+    final name = item.extend.hasOrigName() ? item.extend.origName : '';
+    if (name.isEmpty) return null;
+    return FilterSubject(
+      nickname: name,
+      dynOrigText: _descriptions(item.extend.origDesc),
+    );
+  }
+
+  static FilterDecision decide(DynamicItem item) {
+    final orig = origSubjectFor(item);
+    return FilterJudge.decideAny(
+      target: FilterTarget.dyn,
+      subjects: [subjectFor(item), if (orig != null) orig],
+      dynamicContext: DynamicContext.repost,
+    );
+  }
 
   /// 动态标题：专栏/视频卡片标题。
   static String? _title(ModuleOpusSummary? summary) {

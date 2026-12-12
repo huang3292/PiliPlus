@@ -6,6 +6,7 @@ import 'package:PiliPlus/pages/filter_rules/conflict.dart';
 import 'package:PiliPlus/pages/filter_rules/controller.dart';
 import 'package:PiliPlus/pages/filter_rules/default_settings.dart';
 import 'package:PiliPlus/pages/filter_rules/rule_editor.dart';
+import 'package:PiliPlus/pages/filter_rules/whitelist_import.dart';
 import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
 import 'package:PiliPlus/utils/filter/filter_debug.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
@@ -74,10 +75,12 @@ class _FilterRulesPageState extends State<FilterRulesPage>
             onSelected: (value) {
               if (value == 0) _showBlacklistScope();
               if (value == 1) _showDiagnostics();
+              if (value == 2) showWhitelistImportDialog(context);
             },
             itemBuilder: (context) => const [
               PopupMenuItem(value: 0, child: Text('黑名单作用范围')),
               PopupMenuItem(value: 1, child: Text('判定诊断（调试）')),
+              PopupMenuItem(value: 2, child: Text('从关注/粉丝导入例外')),
             ],
           ),
           IconButton(

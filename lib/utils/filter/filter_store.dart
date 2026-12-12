@@ -668,6 +668,38 @@ abstract final class FilterStore {
     );
   }
 
+  /// 批量加入例外（关注/粉丝导入用），已经存在的跳过。
+  /// 返回真正新增的人数。
+  static Future<int> exemptUids(Map<int, String> entries) async {
+    final existing = _config.exempts
+        .where((exempt) => exempt.matchesAccount(Accounts.main.mid))
+        .map((exempt) => exempt.uid)
+        .toSet();
+    final merged = [..._config.exempts];
+    var id = _nextExemptId();
+    var added = 0;
+    for (final entry in entries.entries) {
+      if (entry.key <= 0 || !existing.add(entry.key)) continue;
+      merged.add(
+        FilterExempt(
+          id: id++,
+          uid: entry.key,
+          name: entry.value,
+          accountMid: Accounts.main.mid,
+        ),
+      );
+      added++;
+    }
+    if (added > 0) await save(_config.copyWith(exempts: merged));
+    return added;
+  }
+
+  /// 例外名单导出成「UID,昵称」的文本，方便备份或对比。
+  static String exportExempts() => _config.exempts
+      .where((exempt) => exempt.matchesAccount(Accounts.main.mid))
+      .map((exempt) => '${exempt.uid},${exempt.name}')
+      .join('\n');
+
   static Future<void> removeExempt(int uid) async {
     await save(
       _config.copyWith(

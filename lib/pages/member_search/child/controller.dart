@@ -7,6 +7,7 @@ import 'package:PiliPlus/models/common/member/search_type.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/pages/member_search/controller.dart';
+import 'package:PiliPlus/utils/filter/author_profile.dart';
 import 'package:PiliPlus/utils/filter/filter_engine.dart';
 import 'package:PiliPlus/utils/filter/filter_judge.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
@@ -70,11 +71,18 @@ class MemberSearchChildController extends CommonListController {
 
   FilterSubject _archiveSubject(Arc item) {
     final archive = item.archive;
+    final uid = archive.author.mid.toInt();
+    final profile = AuthorProfileCache.of(uid);
+    if (profile == null) AuthorProfileCache.ensure([uid]);
     return FilterSubject(
-      uid: archive.author.mid.toInt(),
+      uid: uid,
       nickname: archive.author.name,
       videoId: archive.aid.toInt(),
       videoTitle: archive.title,
+      level: profile?.level,
+      officialType: profile?.officialType,
+      vipType: profile?.vipType,
+      vipStatus: profile?.vipStatus,
     );
   }
 

@@ -1,4 +1,5 @@
 import 'package:PiliPlus/models/model_video.dart';
+import 'package:PiliPlus/utils/filter/author_profile.dart';
 import 'package:PiliPlus/utils/filter/filter_engine.dart';
 import 'package:PiliPlus/utils/filter/filter_judge.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
@@ -48,17 +49,27 @@ abstract final class RecommendFilter {
     String? nickname,
     int? videoId,
     VideoContext videoContext = VideoContext.other,
-  }) => FilterJudge.decide(
-    target: FilterTarget.video,
-    subject: FilterSubject(
-      uid: uid ?? item.owner.mid,
-      nickname: nickname ?? item.owner.name,
-      videoId: videoId ?? (item is BaseVideoItemModel ? item.aid : null),
-      videoTitle: item.title,
-      videoZone: zone,
-    ),
-    videoContext: videoContext,
-  );
+  }) {
+    final mid = uid ?? item.owner.mid;
+    final profile = AuthorProfileCache.of(mid);
+    // 规则用到等级/认证/会员时才去查，查回来会 revision++ 让卡片重算。
+    if (profile == null) AuthorProfileCache.ensure([mid]);
+    return FilterJudge.decide(
+      target: FilterTarget.video,
+      subject: FilterSubject(
+        uid: mid,
+        nickname: nickname ?? item.owner.name,
+        videoId: videoId ?? (item is BaseVideoItemModel ? item.aid : null),
+        videoTitle: item.title,
+        videoZone: zone,
+        level: profile?.level,
+        officialType: profile?.officialType,
+        vipType: profile?.vipType,
+        vipStatus: profile?.vipStatus,
+      ),
+      videoContext: videoContext,
+    );
+  }
 
   static bool _tooWeak(
     BaseVideoItemModel item, {

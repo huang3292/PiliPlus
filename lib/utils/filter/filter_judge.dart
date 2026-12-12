@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/filter/author_profile.dart';
 import 'package:PiliPlus/utils/filter/filter_engine.dart';
 import 'package:PiliPlus/utils/filter/filter_marks.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
@@ -18,6 +19,7 @@ abstract final class FilterJudge {
     if (_accountMid == mid) return false;
     _accountMid = mid;
     FilterMarks.clear();
+    AuthorProfileCache.clear();
     scheduleMicrotask(() => FilterStore.revision.value++);
     return true;
   }
