@@ -39,6 +39,7 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
   late Set<DynamicContext> _dynamicContexts;
   late bool _videoContextsTouched;
   late bool _dynamicContextsTouched;
+  late int _priority;
   final _sampleController = TextEditingController();
 
   FilterRule get _draft => FilterRule(
@@ -50,6 +51,7 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
     source: widget.rule.source,
     videoContexts: _videoContextsTouched ? {..._videoContexts} : null,
     dynamicContexts: _dynamicContextsTouched ? {..._dynamicContexts} : null,
+    priority: _priority,
   );
 
   String? get _problem => _draft.problem();
@@ -65,6 +67,7 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
     _dynamicContexts = {...?widget.rule.dynamicContexts};
     _videoContextsTouched = widget.rule.videoContexts != null;
     _dynamicContextsTouched = widget.rule.dynamicContexts != null;
+    _priority = widget.rule.priority;
     if (!_videoContextsTouched) _videoContexts.addAll(VideoContext.values);
     if (!_dynamicContextsTouched)
       _dynamicContexts.addAll(DynamicContext.values);
@@ -309,6 +312,7 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
               ),
               const SizedBox(height: 4),
               _pickerRow('命中之后', _action?.label ?? '跟随范围默认', _pickAction),
+              _priorityRow(theme),
               _hint(theme),
               if (problem != null && _conditions.isNotEmpty)
                 _note(problem, theme.colorScheme.error),
@@ -395,6 +399,39 @@ class _RuleEditorDialogState extends State<_RuleEditorDialog> {
             theme.colorScheme.outline,
           ),
       ],
+    );
+  }
+
+  Widget _priorityRow(ThemeData theme) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _label('规则优先级'),
+                _note(
+                  _priority == 0
+                      ? '同来源的规则数字越大越先命中；不填就是 0'
+                      : '数值 $_priority：同来源里比 0 先命中',
+                  theme.colorScheme.outline,
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: _priority <= 0 ? null : () => setState(() => _priority--),
+            icon: const Icon(Icons.remove_circle_outline, size: 20),
+          ),
+          Text('$_priority', style: const TextStyle(fontSize: 14)),
+          IconButton(
+            onPressed: _priority >= 99 ? null : () => setState(() => _priority++),
+            icon: const Icon(Icons.add_circle_outline, size: 20),
+          ),
+        ],
+      ),
     );
   }
 
@@ -637,6 +674,7 @@ class _ConditionEditorDialogState extends State<_ConditionEditorDialog> {
                 _pickerRow('条件', _op.label, _pickOp),
               const SizedBox(height: 8),
               _valueEditor(theme),
+              _uidLengthPresets(theme),
               if (_field.kind == FilterFieldKind.text) ...[
                 SwitchListTile(
                   dense: true,
@@ -673,6 +711,50 @@ class _ConditionEditorDialogState extends State<_ConditionEditorDialog> {
           child: const Text('确定'),
         ),
       ],
+    );
+  }
+
+  /// UID 位数预设：位数和注册年代大致对应，但 16 位是 2022-05 之后的随机号段，
+  /// 只能判断「在此之后」，分不出月份。
+  static const _uidLengthPresetsData = <(String, FilterOp, String, String?)>[
+    ('2009–2010（≤4 位）', FilterOp.lte, '4', null),
+    ('2010–2013（5~6 位）', FilterOp.between, '5', '6'),
+    ('2013–2015（7 位）', FilterOp.equals, '7', null),
+    ('2015–2017（8 位）', FilterOp.equals, '8', null),
+    ('2017–2020（9 位）', FilterOp.equals, '9', null),
+    ('2020–2022.5（10 位）', FilterOp.equals, '10', null),
+    ('2022.5 之后（16 位）', FilterOp.equals, '16', null),
+  ];
+
+  Widget _uidLengthPresets(ThemeData theme) {
+    if (_field != FilterField.uidLength) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _note('快捷预设（按位数估算注册时间）', theme.colorScheme.outline),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final preset in _uidLengthPresetsData)
+                ActionChip(
+                  label: Text(
+                    preset.$1,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  onPressed: () => setState(() {
+                    _op = preset.$2;
+                    _valueController.text = preset.$3;
+                    _upperController.text = preset.$4 ?? '';
+                  }),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 

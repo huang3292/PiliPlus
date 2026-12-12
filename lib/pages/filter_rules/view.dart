@@ -2,10 +2,12 @@ import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/dialog/export_import.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/pages/filter_rules/blacklist_sync.dart';
+import 'package:PiliPlus/pages/filter_rules/conflict.dart';
 import 'package:PiliPlus/pages/filter_rules/controller.dart';
 import 'package:PiliPlus/pages/filter_rules/default_settings.dart';
 import 'package:PiliPlus/pages/filter_rules/rule_editor.dart';
 import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
+import 'package:PiliPlus/utils/filter/filter_debug.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/filter/filter_store.dart';
 import 'package:PiliPlus/utils/utils.dart';
@@ -66,6 +68,17 @@ class _FilterRulesPageState extends State<FilterRulesPage>
             tooltip: '名单同步',
             icon: const Icon(Icons.sync),
             onPressed: () => Get.to(() => const BlacklistSyncPage()),
+          ),
+          PopupMenuButton<int>(
+            tooltip: '更多',
+            onSelected: (value) {
+              if (value == 0) _showBlacklistScope();
+              if (value == 1) _showDiagnostics();
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(value: 0, child: Text('黑名单作用范围')),
+              PopupMenuItem(value: 1, child: Text('判定诊断（调试）')),
+            ],
           ),
           IconButton(
             tooltip: '导入/导出规则',
@@ -276,6 +289,7 @@ class _FilterRulesPageState extends State<FilterRulesPage>
         '$video'
         '$dynamic'
         ' · ${rule.actionLabel}'
+        '${rule.priority == 0 ? '' : ' · 优先级 ${rule.priority}'}'
         '${rule.enabled ? '' : '（已停用）'}';
   }
 
@@ -289,6 +303,133 @@ class _FilterRulesPageState extends State<FilterRulesPage>
       for (final value in all)
         if (values.contains(value)) label(value),
     ].join('、');
+  }
+
+  /// 黑名单（B 站镜像 + 应用本地名单）作用在哪些范围上。
+  Future<void> _showBlacklistScope() async {
+    final selected = {...FilterStore.config.blacklistTargets};
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, modalSetState) => AlertDialog(
+          title: const Text('黑名单作用范围'),
+          content: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final target in kFilterScopes)
+                  CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    value: selected.contains(target),
+                    title: Text(target.label),
+                    onChanged: (value) => modalSetState(() {
+                      if (value == true) {
+                        selected.add(target);
+                      } else {
+                        selected.remove(target);
+                      }
+                    }),
+                  ),
+                Text(
+                  'B 站黑名单和应用本地名单只在这些范围生效，默认三个都开。',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.outline,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: selected.isEmpty
+                  ? null
+                  : () => Navigator.of(context).pop(true),
+              child: const Text('保存'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved != true) return;
+    await _controller.setBlacklistTargets(selected);
+    SmartDialog.showToast('已保存黑名单作用范围');
+  }
+
+  /// 诊断：确认「缺字段」没有造成大面积漏藏。
+  Future<void> _showDiagnostics() async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, modalSetState) => AlertDialog(
+          title: const Text('判定诊断'),
+          content: Material(
+            type: MaterialType.transparency,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SwitchListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    value: FilterDebug.enabled,
+                    title: const Text('记录判定日志'),
+                    subtitle: const Text('只在内存里统计，重启后清空；关闭时不消耗性能'),
+                    onChanged: (value) {
+                      FilterDebug.enabled = value;
+                      if (!value) FilterDebug.reset();
+                      modalSetState(() {});
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    FilterDebug.enabled
+                        ? FilterDebug.report()
+                        : '打开后继续浏览，再回来这里看统计。',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  if (FilterDebug.enabled &&
+                      FilterDebug.stats.recent.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    const Text('最近命中', style: TextStyle(fontSize: 12)),
+                    for (final entry in FilterDebug.stats.recent.take(10))
+                      Text(
+                        entry.line,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: entry.isMissing
+                              ? Theme.of(context).colorScheme.error
+                              : Theme.of(context).colorScheme.outline,
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                FilterDebug.reset();
+                modalSetState(() {});
+              },
+              child: const Text('清空统计'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('关闭'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _add() {
@@ -314,19 +455,37 @@ class _FilterRulesPageState extends State<FilterRulesPage>
             : null,
       ),
       onSave: (rule) {
-        _controller.upsert(rule);
-        SmartDialog.showToast('已保存');
+        _saveRule(rule);
       },
     );
   }
 
-  void _edit(FilterRule rule) {
-    showRuleEditorDialog(context, rule: rule, onSave: _controller.upsert);
+  Future<void> _saveRule(FilterRule rule) async {
+    final conflicts = FilterStore.activeExempts.where(
+      (entry) => rule.targetsUid(entry.uid),
+    );
+    if (!await confirmExemptConflicts(
+      context,
+      conflicts,
+      action: '这条规则',
+    )) {
+      return;
+    }
+    await _controller.upsert(rule);
+    SmartDialog.showToast('已保存');
   }
 
-  void _addExempt() {
+  void _edit(FilterRule rule) {
+    showRuleEditorDialog(
+      context,
+      rule: rule,
+      onSave: (next) => _saveRule(next),
+    );
+  }
+
+  void _addExempt() async {
     var text = '';
-    showConfirmDialog(
+    final ok = await showConfirmDialog(
       context: context,
       title: const Text('加入例外名单'),
       content: TextField(
@@ -340,14 +499,44 @@ class _FilterRulesPageState extends State<FilterRulesPage>
           border: OutlineInputBorder(),
         ),
       ),
-      onConfirm: () {
-        final uid = int.tryParse(text);
-        if (uid == null || uid <= 0) {
-          SmartDialog.showToast('请输入 UID');
-          return;
-        }
-        _controller.exemptUid(uid);
-      },
     );
+    if (!ok) return;
+    final uid = int.tryParse(text);
+    if (uid == null || uid <= 0) {
+      SmartDialog.showToast('请输入 UID');
+      return;
+    }
+    final hits = _controller.rules
+        .where((rule) => rule.enabled && rule.targetsUid(uid))
+        .length;
+    final official = FilterStore.activeOfficialUids.contains(uid);
+    if (hits > 0 || official) {
+      final proceed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('这个 UID 正在被隐藏'),
+          content: Material(
+            type: MaterialType.transparency,
+            child: Text(
+              '加入例外名单后，他会被 $hits 条规则'
+              '${official ? (hits > 0 ? '和 B 站黑名单' : 'B 站黑名单') : ''}'
+              '放行。例外永远优先于规则和黑名单。',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('仍然加入例外'),
+            ),
+          ],
+        ),
+      );
+      if (proceed != true) return;
+    }
+    await _controller.exemptUid(uid);
   }
 }

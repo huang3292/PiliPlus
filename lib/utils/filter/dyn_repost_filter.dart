@@ -39,7 +39,8 @@ abstract final class DynRepostFilter {
           : null,
       nickname: user?.hasName() == true ? user!.name : null,
       dynId: int.tryParse(item.extend.dynIdStr),
-      dynText: _text(summary, desc, item.extend.desc),
+      dynText: _body(summary, desc, item.extend.desc),
+      dynTitle: _title(summary),
       dynOrigText: _descriptions(item.extend.origDesc),
       level: user?.hasLevel() == true ? user!.level : null,
       officialType: user?.hasOfficial() == true
@@ -56,13 +57,20 @@ abstract final class DynRepostFilter {
     dynamicContext: DynamicContext.repost,
   );
 
-  static String? _text(
+  /// 动态标题：专栏/视频卡片标题。
+  static String? _title(ModuleOpusSummary? summary) {
+    if (summary == null || !summary.hasTitle()) return null;
+    final text = _paragraphText(summary.title);
+    return text.isEmpty ? null : text;
+  }
+
+  /// 动态正文：摘要 + 描述（不含标题）。
+  static String? _body(
     ModuleOpusSummary? summary,
     ModuleDesc? desc,
     Iterable<Description> extendDesc,
   ) {
     final text = [
-      if (summary?.hasTitle() == true) _paragraphText(summary!.title),
       if (summary?.hasSummary() == true) _paragraphText(summary!.summary),
       if (desc?.hasText() == true) desc!.text,
       if (desc != null && desc.desc.isNotEmpty) _descriptions(desc.desc),

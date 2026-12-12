@@ -115,6 +115,7 @@ enum FilterFieldKind {
 enum FilterField {
   replyContent('评论正文', FilterFieldKind.text, {FilterTarget.reply}),
   dynText('动态正文', FilterFieldKind.text, {FilterTarget.dyn}),
+  dynTitle('动态标题', FilterFieldKind.text, {FilterTarget.dyn}),
   dynOrigText('转发的原文', FilterFieldKind.text, {FilterTarget.dyn}),
   videoTitle('视频标题', FilterFieldKind.text, {FilterTarget.video}),
   videoZone('分区名称', FilterFieldKind.text, {FilterTarget.video}),
@@ -418,6 +419,9 @@ class FilterRule {
   /// null 表示旧规则或明确选择全部动态场景。
   final Set<DynamicContext>? dynamicContexts;
 
+  /// 同一来源内数字越大越先命中；不同来源之间仍按来源优先级。
+  final int priority;
+
   const FilterRule({
     required this.id,
     required this.targets,
@@ -427,6 +431,7 @@ class FilterRule {
     this.source = FilterSource.manual,
     this.videoContexts,
     this.dynamicContexts,
+    this.priority = 0,
   });
 
   bool get isRegex => conditions.any(
@@ -568,6 +573,7 @@ class FilterRule {
       'videoContexts': videoContexts!.map((e) => e.name).toList(),
     if (dynamicContexts != null)
       'dynamicContexts': dynamicContexts!.map((e) => e.name).toList(),
+    if (priority != 0) 'priority': priority,
   };
 
   static FilterRule? fromJson(Map<dynamic, dynamic> json) {
@@ -594,6 +600,11 @@ class FilterRule {
         json['dynamicContexts'],
         DynamicContext.values,
       ),
+      priority: switch (json['priority']) {
+        final int value => value,
+        final String value => int.tryParse(value) ?? 0,
+        _ => 0,
+      },
     );
     return rule.problem() == null ? rule : null;
   }
@@ -676,11 +687,20 @@ class FilterConfig {
   /// 各范围命中后怎么显示；没设置的用 [FilterTarget.defaultAction]。
   final Map<FilterTarget, FilterAction> display;
 
+  /// 黑名单（B 站镜像 + 应用级本地名单）作用在哪些范围上，默认三个都生效。
+  final Set<FilterTarget> blacklistTargets;
+
   /// 解析时被丢弃的内容，界面上要提示，不能静默。
   final List<String> warnings;
 
   /// 四个旧关键词 key 上次迁移时的原文，用来发现降级后又被修改的旧串。
   final Map<String, String> legacySnapshot;
+
+  static const defaultBlacklistTargets = <FilterTarget>{
+    FilterTarget.reply,
+    FilterTarget.video,
+    FilterTarget.dyn,
+  };
 
   const FilterConfig({
     this.version = currentVersion,
@@ -689,6 +709,7 @@ class FilterConfig {
     this.officialBlacklist = const [],
     this.officialAccountMid,
     this.display = const {},
+    this.blacklistTargets = defaultBlacklistTargets,
     this.warnings = const [],
     this.legacySnapshot = const {},
   });
@@ -701,8 +722,13 @@ class FilterConfig {
   FilterAction actionFor(FilterTarget target) =>
       display[target] ?? target.defaultAction;
 
+  /// 这个范围会不会被黑名单命中。
+  bool blacklistHits(FilterTarget target) =>
+      officialBlacklist.isNotEmpty && blacklistTargets.contains(target);
+
   bool get hasActiveRules =>
-      rules.any((rule) => rule.enabled) || officialBlacklist.isNotEmpty;
+      rules.any((rule) => rule.enabled) ||
+      (officialBlacklist.isNotEmpty && blacklistTargets.isNotEmpty);
 
   FilterConfig copyWith({
     int? version,
@@ -711,6 +737,7 @@ class FilterConfig {
     List<FilterExempt>? officialBlacklist,
     int? officialAccountMid,
     Map<FilterTarget, FilterAction>? display,
+    Set<FilterTarget>? blacklistTargets,
     List<String>? warnings,
     Map<String, String>? legacySnapshot,
   }) => FilterConfig(
@@ -720,6 +747,7 @@ class FilterConfig {
     officialBlacklist: officialBlacklist ?? this.officialBlacklist,
     officialAccountMid: officialAccountMid ?? this.officialAccountMid,
     display: display ?? this.display,
+    blacklistTargets: blacklistTargets ?? this.blacklistTargets,
     warnings: warnings ?? this.warnings,
     legacySnapshot: legacySnapshot ?? this.legacySnapshot,
   );
@@ -736,6 +764,9 @@ class FilterConfig {
       'displaySettings': {
         for (final entry in display.entries) entry.key.name: entry.value.name,
       },
+    if (blacklistTargets.length != defaultBlacklistTargets.length ||
+        !blacklistTargets.containsAll(defaultBlacklistTargets))
+      'blacklistTargets': blacklistTargets.map((e) => e.name).toList(),
     if (legacySnapshot.isNotEmpty) 'legacySnapshot': legacySnapshot,
   };
 
@@ -807,6 +838,18 @@ class FilterConfig {
       });
     }
 
+    final rawBlacklistTargets = json['blacklistTargets'];
+    var blacklistTargets = defaultBlacklistTargets;
+    if (rawBlacklistTargets is List) {
+      blacklistTargets = <FilterTarget>{
+        for (final item in rawBlacklistTargets)
+          for (final target in FilterTarget.values)
+            if (item == target.name) target,
+      };
+    } else if (rawBlacklistTargets != null) {
+      warnings.add('黑名单作用范围格式损坏，已按全部范围处理');
+    }
+
     final rawSnapshot = json['legacySnapshot'];
     final legacySnapshot = <String, String>{
       if (rawSnapshot is Map)
@@ -824,6 +867,7 @@ class FilterConfig {
           ? json['officialAccountMid'] as int
           : null,
       display: display,
+      blacklistTargets: blacklistTargets,
       warnings: warnings,
       legacySnapshot: legacySnapshot,
     );

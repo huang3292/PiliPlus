@@ -67,6 +67,9 @@ class FilterRulesController extends GetxController {
   Future<void> setAction(FilterTarget target, FilterAction? action) =>
       FilterStore.setAction(target, action);
 
+  Future<void> setBlacklistTargets(Set<FilterTarget> targets) =>
+      FilterStore.setBlacklistTargets(targets);
+
   Future<void> removeExempt(FilterExempt exempt) =>
       FilterStore.removeExempt(exempt.uid);
 
@@ -112,6 +115,7 @@ class FilterRulesController extends GetxController {
             source: rule.source,
             videoContexts: rule.videoContexts,
             dynamicContexts: rule.dynamicContexts,
+            priority: rule.priority,
           ),
         );
       }
@@ -158,6 +162,7 @@ class FilterRulesController extends GetxController {
             ? FilterStore.config.officialAccountMid
             : Accounts.main.mid,
         display: display,
+        blacklistTargets: FilterStore.config.blacklistTargets,
         legacySnapshot: FilterStore.config.legacySnapshot,
         warnings: [
           ...FilterStore.config.warnings,
@@ -189,5 +194,6 @@ class FilterRulesController extends GetxController {
     'source': rule.source.name,
     'videoContexts': _contextNames(rule.videoContexts),
     'dynamicContexts': _contextNames(rule.dynamicContexts),
+    'priority': rule.priority,
   });
 }

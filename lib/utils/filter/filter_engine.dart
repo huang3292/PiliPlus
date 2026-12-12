@@ -3,6 +3,7 @@
 /// 当成条件成立。
 library;
 
+import 'package:PiliPlus/utils/filter/filter_debug.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
 
 class FilterSubject {
@@ -13,6 +14,7 @@ class FilterSubject {
   final int? dynId;
   final String? replyContent;
   final String? dynText;
+  final String? dynTitle;
   final String? dynOrigText;
   final String? videoTitle;
   final String? videoZone;
@@ -35,6 +37,7 @@ class FilterSubject {
     this.dynId,
     this.replyContent,
     this.dynText,
+    this.dynTitle,
     this.dynOrigText,
     this.videoTitle,
     this.videoZone,
@@ -62,6 +65,7 @@ class FilterSubject {
   Object? valueOf(FilterField field) => switch (field) {
     FilterField.replyContent => _text(replyContent),
     FilterField.dynText => _text(dynText),
+    FilterField.dynTitle => _text(dynTitle),
     FilterField.dynOrigText => _text(dynOrigText),
     FilterField.videoTitle => _text(videoTitle),
     FilterField.videoZone => _text(videoZone),
@@ -100,11 +104,15 @@ class FilterDecision {
   /// 给人看的说明，用来回答「这条为什么被藏了」。
   final String reason;
 
+  /// 命中的那一段原文（关键字、UID 或正则匹配到的子串），遮罩上标注用。
+  final String? snippet;
+
   const FilterDecision._({
     this.action,
     this.rule,
     this.source,
     this.reason = '',
+    this.snippet,
   });
 
   const FilterDecision.pass() : this._();
@@ -114,11 +122,13 @@ class FilterDecision {
     FilterRule? rule,
     required FilterSource source,
     required String reason,
+    String? snippet,
   }) => FilterDecision._(
     action: action,
     rule: rule,
     source: source,
     reason: reason,
+    snippet: snippet,
   );
 
   bool get isHidden => action != null;
@@ -176,15 +186,21 @@ class FilterEngine {
     if (explicit != null) return explicit;
 
     final official =
-        blacklisted ||
-        (useOfficialBlacklist &&
-            subject.uid != null &&
-            _config.officialBlacklist.any((entry) => entry.uid == subject.uid));
+        _config.blacklistTargets.contains(target) &&
+        (blacklisted ||
+            (useOfficialBlacklist &&
+                subject.uid != null &&
+                _config.officialBlacklist.any(
+                  (entry) => entry.uid == subject.uid,
+                )));
     if (official) {
       return FilterDecision.hidden(
         action: _config.actionFor(target),
         source: FilterSource.official,
-        reason: '在 B 站黑名单里',
+        reason: blacklisted && !useOfficialBlacklist
+            ? '在应用本地黑名单里'
+            : '在 B 站黑名单里',
+        snippet: subject.uid?.toString(),
       );
     }
 
@@ -229,6 +245,8 @@ class FilterEngine {
       FilterSource.legacy => 3,
     };
 
+    FilterDebug.recordJudged();
+
     FilterDecision? best;
     for (final subject in subjects) {
       final decision = decide(
@@ -247,11 +265,28 @@ class FilterEngine {
       }
       final decisionPriority = priority(decision.source!);
       final bestPriority = priority(best.source!);
+      final decisionRule = decision.rule?.priority ?? 0;
+      final bestRule = best.rule?.priority ?? 0;
       if (decisionPriority < bestPriority ||
+          (decisionPriority == bestPriority && decisionRule > bestRule) ||
           (decisionPriority == bestPriority &&
+              decisionRule == bestRule &&
               decision.action!.strictness > best.action!.strictness)) {
         best = decision;
       }
+    }
+    if (best != null) {
+      final first = subjects.isEmpty ? null : subjects.first;
+      FilterDebug.recordHidden(
+        FilterDebugHit(
+          target: target.name,
+          title: first?.nickname ?? '${first?.uid ?? '-'}',
+          action: best.action!.label,
+          reason: best.reason,
+          source: best.source,
+          snippet: best.snippet,
+        ),
+      );
     }
     return best ?? const FilterDecision.pass();
   }
@@ -277,6 +312,15 @@ class FilterEngine {
         videoContext: videoContext,
         dynamicContext: dynamicContext,
       )) {
+        if (FilterDebug.enabled) {
+          _recordMissingIfAny(
+            rule,
+            subject,
+            target,
+            videoContext: videoContext,
+            dynamicContext: dynamicContext,
+          );
+        }
         continue;
       }
       final decision = FilterDecision.hidden(
@@ -286,13 +330,123 @@ class FilterEngine {
         reason: rule.source == FilterSource.legacy
             ? '旧关键词：${rule.summary}'
             : rule.summary,
+        snippet: _snippetFor(rule, subject, target),
       );
       if (best == null ||
-          decision.action!.strictness > best.action!.strictness) {
+          rule.priority > (best.rule?.priority ?? 0) ||
+          (rule.priority == (best.rule?.priority ?? 0) &&
+              decision.action!.strictness > best.action!.strictness)) {
         best = decision;
       }
     }
     return best;
+  }
+
+  /// 规则没命中时判断「是不是因为字段取不到」，供诊断统计使用。
+  void _recordMissingIfAny(
+    FilterRule rule,
+    FilterSubject subject,
+    FilterTarget target, {
+    required VideoContext videoContext,
+    required DynamicContext dynamicContext,
+  }) {
+    if (target == FilterTarget.video &&
+        rule.videoContexts != null &&
+        !rule.videoContexts!.contains(videoContext)) {
+      return;
+    }
+    if (target == FilterTarget.dyn &&
+        rule.dynamicContexts != null &&
+        !rule.dynamicContexts!.contains(dynamicContext)) {
+      return;
+    }
+    FilterField? blocked;
+    for (final condition in rule.conditions) {
+      if (!_hasValue(condition, subject, target)) {
+        blocked = condition.field;
+        continue;
+      }
+      if (!_conditionHits(condition, subject, target)) return;
+    }
+    if (blocked == null) return;
+    FilterDebug.recordMissing(
+      blocked,
+      FilterDebugHit(
+        target: target.name,
+        title: subject.nickname ?? '${subject.uid ?? '-'}',
+        action: '未隐藏',
+        reason: '规则 ${rule.summary} 因为缺少「${blocked.label}」没能判定',
+      ),
+    );
+  }
+
+  bool _hasValue(
+    FilterCondition condition,
+    FilterSubject subject,
+    FilterTarget target,
+  ) {
+    final field = condition.field;
+    if (field == FilterField.uid ||
+        field == FilterField.uidPattern ||
+        field == FilterField.uidSet ||
+        field == FilterField.uidLength) {
+      return subject.uid != null && subject.uid! > 0;
+    }
+    if (field == FilterField.itemId) {
+      final id = subject.itemIdFor(target);
+      return id != null && id > 0;
+    }
+    if (field == FilterField.vipType ||
+        field == FilterField.official ||
+        field == FilterField.level) {
+      return subject.valueOf(field) != null;
+    }
+    if (field == FilterField.vipEffective) {
+      return subject.vipType != null && subject.vipStatus != null;
+    }
+    return subject.valueOf(field) != null;
+  }
+
+  /// 命中的那一段原文，遮罩上标出来给用户看。
+  String? _snippetFor(
+    FilterRule rule,
+    FilterSubject subject,
+    FilterTarget target,
+  ) {
+    for (final condition in rule.conditions) {
+      final field = condition.field;
+      if (field == FilterField.uid ||
+          field == FilterField.uidPattern ||
+          field == FilterField.uidSet ||
+          field == FilterField.uidLength) {
+        if (subject.uid != null) return '${subject.uid}';
+        continue;
+      }
+      if (field == FilterField.itemId) {
+        final id = subject.itemIdFor(target);
+        if (id != null) return '$id';
+        continue;
+      }
+      if (field.kind != FilterFieldKind.text) continue;
+      final value = subject.valueOf(field);
+      if (value is! String || value.isEmpty) continue;
+      final needle = condition.values.isEmpty ? null : condition.values.first;
+      if (needle == null || needle.isEmpty) continue;
+      if (condition.op == FilterOp.matches ||
+          condition.op == FilterOp.notMatches) {
+        final regExp = _regExpFor(needle, condition.caseSensitive);
+        final match = regExp?.firstMatch(value);
+        final group = match?.group(0);
+        if (group != null && group.isNotEmpty) return group;
+        continue;
+      }
+      final haystack = _fold(value, condition.caseSensitive);
+      final index = haystack.indexOf(_fold(needle, condition.caseSensitive));
+      if (index < 0) continue;
+      final end = index + needle.length;
+      return value.substring(index, end > value.length ? value.length : end);
+    }
+    return null;
   }
 
   /// 一条规则里的条件是「且」关系。

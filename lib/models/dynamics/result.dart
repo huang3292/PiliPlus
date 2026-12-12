@@ -21,13 +21,17 @@ class DynamicsDataModel {
   int? total;
   bool? loadNext;
 
-  static String _getMatchText(DynamicItemModel item) {
+  /// 动态的「标题」：专栏标题、视频/合集/番剧/课程卡片的标题。
+  static String _getTitle(DynamicItemModel item) {
+    final major = item.modules.moduleDynamic?.major;
+    return (major?.opus?.title ?? '') + _getArcTitle(major);
+  }
+
+  /// 动态的「正文」：动态本体文字 + 专栏摘要。
+  static String _getBody(DynamicItemModel item) {
     final moduleDynamic = item.modules.moduleDynamic;
-    final opus = moduleDynamic?.major?.opus;
-    return (opus?.title ?? '') +
-        (opus?.summary?.text ?? '') +
-        (moduleDynamic?.desc?.text ?? '') +
-        _getArcTitle(moduleDynamic?.major);
+    return (moduleDynamic?.desc?.text ?? '') +
+        (moduleDynamic?.major?.opus?.summary?.text ?? '');
   }
 
   static String _getArcTitle(DynamicMajorModel? major) {
@@ -54,7 +58,9 @@ class DynamicsDataModel {
     final origAuthor = orig?.modules.moduleAuthor;
     final vip = author?.vip;
     final origVip = origAuthor?.vip;
-    final origText = orig == null ? null : _getMatchText(orig);
+    final origText = orig == null
+        ? null
+        : _getTitle(orig) + _getBody(orig);
     return FilterJudge.decideAny(
       target: FilterTarget.dyn,
       subjects: [
@@ -62,7 +68,8 @@ class DynamicsDataModel {
           uid: author?.mid,
           nickname: author?.name,
           dynId: int.tryParse(item.idStr),
-          dynText: _getMatchText(item),
+          dynText: _getBody(item),
+          dynTitle: _getTitle(item),
           dynOrigText: origText,
           officialType: author?.officialVerify?.type,
           vipType: vip?.type,
@@ -73,7 +80,8 @@ class DynamicsDataModel {
             uid: origAuthor?.mid,
             nickname: origAuthor?.name,
             dynId: int.tryParse(orig.idStr),
-            dynText: origText,
+            dynText: _getBody(orig),
+            dynTitle: _getTitle(orig),
             dynOrigText: origText,
             officialType: origAuthor?.officialVerify?.type,
             vipType: origVip?.type,

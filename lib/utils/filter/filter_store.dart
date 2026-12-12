@@ -334,6 +334,7 @@ abstract final class FilterStore {
       source: old.source,
       videoContexts: old.videoContexts,
       dynamicContexts: old.dynamicContexts,
+      priority: old.priority,
     );
     await save(_config.copyWith(rules: rules));
   }
@@ -349,6 +350,15 @@ abstract final class FilterStore {
       display[target] = action;
     }
     await save(_config.copyWith(display: display));
+  }
+
+  /// 黑名单作用在哪些范围上（视频 / 评论 / 动态），默认三个都生效。
+  static Future<void> setBlacklistTargets(Set<FilterTarget> targets) async {
+    final next = <FilterTarget>{
+      for (final target in FilterTarget.values)
+        if (targets.contains(target)) target,
+    };
+    await save(_config.copyWith(blacklistTargets: next));
   }
 
   /// 条目上的「隐藏此人」：同一个 uid 可以只隐藏评论，也可以一起隐藏视频和动态。
@@ -402,6 +412,7 @@ abstract final class FilterStore {
             dynamicContexts: previous.targets.contains(FilterTarget.dyn)
                 ? _mergeContexts(previous.dynamicContexts, dynamicContexts)
                 : dynamicContexts,
+            priority: previous.priority,
           );
     final changed = previous == null || !_sameRule(previous, post);
     if (created) {
@@ -537,6 +548,7 @@ abstract final class FilterStore {
         a.enabled != b.enabled ||
         a.action != b.action ||
         a.source != b.source ||
+        a.priority != b.priority ||
         a.targets.length != b.targets.length ||
         !a.targets.containsAll(b.targets) ||
         a.conditions.length != b.conditions.length ||
