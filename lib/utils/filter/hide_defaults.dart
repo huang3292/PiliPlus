@@ -20,7 +20,7 @@ class HideDefaults {
       FilterTarget.dyn,
     },
     action: FilterAction.collapse,
-    videoContexts: {VideoContext.recommend, VideoContext.hot},
+    videoContexts: {VideoContext.recommend},
     dynamicContexts: {DynamicContext.main, DynamicContext.repost},
   );
 

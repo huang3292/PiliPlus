@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:PiliPlus/utils/accounts.dart';
-import 'package:PiliPlus/utils/filter/blacklist_sync.dart';
 import 'package:PiliPlus/utils/filter/filter_engine.dart';
 import 'package:PiliPlus/utils/filter/filter_marks.dart';
 import 'package:PiliPlus/utils/filter/filter_migration.dart';
@@ -61,16 +60,6 @@ abstract final class FilterStore {
 
   static Set<int> get activeOfficialUids =>
       activeOfficialBlacklist.map((entry) => entry.uid).toSet();
-
-  static List<FilterRule> explicitLocalUidRules() => [
-    for (final rule in _config.rules)
-      if (localUidForSync(rule) != null) rule,
-  ];
-
-  static Map<int, String> explicitLocalUids() => {
-    for (final rule in explicitLocalUidRules())
-      localUidForSync(rule)!: '',
-  };
 
   static Future<void> load() async {
     var legacyDefaultReset = false;

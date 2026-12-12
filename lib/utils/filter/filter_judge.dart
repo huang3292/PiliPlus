@@ -22,21 +22,6 @@ abstract final class FilterJudge {
     return true;
   }
 
-  /// 返回 true 表示这一条直接从列表里去掉（用户选了「直接移除」，或者这条列表
-  /// 没有可用的 id、没法打标记）。返回 false 且命中隐藏时，结论已写进
-  /// [FilterMarks]，item widget 渲染时按它显示占位或折叠条。
-  static bool removeOrMark({
-    required FilterTarget target,
-    required Object? markKey,
-    required FilterSubject subject,
-  }) {
-    final decision = decide(target: target, subject: subject);
-    if (!decision.isHidden) return false;
-    if (markKey == null || decision.shouldRemove) return true;
-    FilterMarks.put(target, markKey, decision);
-    return false;
-  }
-
   static FilterDecision decide({
     required FilterTarget target,
     required FilterSubject subject,
