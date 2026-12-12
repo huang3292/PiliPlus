@@ -12,10 +12,10 @@ void main() {
       FilterTarget.dyn,
     });
     expect(HideDefaults.initial.action, FilterAction.collapse);
-    expect(HideDefaults.initial.videoContexts, {
-      VideoContext.recommend,
-      VideoContext.hot,
-    });
+    // 默认只勾「首页推荐」：热门榜、搜索、空间这些场景要用户自己加，
+    // 否则一装就让别的列表凭空少条目，看起来像 bug。历史上这里还带
+    // hot，是早期「默认全站生效」的残留，已按需求收回。
+    expect(HideDefaults.initial.videoContexts, {VideoContext.recommend});
     expect(HideDefaults.initial.dynamicContexts, {
       DynamicContext.main,
       DynamicContext.repost,

@@ -828,12 +828,25 @@ void main() {
     });
 
     test('该范围取不到的字段不给保存', () {
+      // 用「评论正文」当例子：视频卡片里根本没有评论，这个组合必须拦住。
+      // （等级/认证/会员对视频是合法的，见下一条，别再拿它当反例。）
       final bad = rule(
+        FilterTarget.video,
+        cond(FilterField.replyContent, FilterOp.contains, ['剧透']),
+      );
+      expect(bad.problem(), contains('评论正文'));
+      expect(bad.supportedTargets(), isEmpty);
+    });
+
+    test('视频范围可以按等级/认证/会员建规则', () {
+      // 首页推荐接口不返回这些字段，靠 AuthorProfileCache 按 mid 补查名片，
+      // 所以编辑期不该再拦。这条用例防止有人把可用范围改回「视频不支持」。
+      final ok = rule(
         FilterTarget.video,
         cond(FilterField.level, FilterOp.lt, ['2']),
       );
-      expect(bad.problem(), contains('等级'));
-      expect(bad.supportedTargets(), isEmpty);
+      expect(ok.problem(), isNull);
+      expect(ok.supportedTargets(), contains(FilterTarget.video));
     });
 
     test('视频列表里没有正文之外的评论字段', () {
