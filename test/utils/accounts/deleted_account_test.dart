@@ -23,6 +23,11 @@ void main() {
     tempDir = await Directory.systemTemp.createTemp('piliplus-account-test-');
     Hive.init(tempDir.path);
     GStorage.regAdapter();
+    // 账号适配器写 Hive 时会读 Pref.buvid，而它落在 setting 盒子里；
+    // 真机上由 GStorage.init 打开，测试里得自己开，否则写第一个账号就抛
+    // LateInitializationError（这条用例以前从没真正跑过）。
+    GStorage.setting = await Hive.openBox<dynamic>('setting');
+    GStorage.localCache = await Hive.openBox<dynamic>('localCache');
     Accounts.account = await Hive.openBox<LoginAccount>('account');
   });
 

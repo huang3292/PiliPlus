@@ -233,8 +233,16 @@ class FilterEngine {
       return emit(
         FilterDecision.hidden(
           action: _config.actionFor(target),
-          source: FilterSource.official,
-          reason: localHit ? '在应用本地黑名单里' : '在 B 站黑名单里',
+          // 只有 B 站名单命中才写 official，只有本地名单命中写 localBlacklist，
+          // 两个都命中按 official（本地是子集，说 B 站更准确）。
+          source: officialHit
+              ? FilterSource.official
+              : FilterSource.localBlacklist,
+          reason: localHit && officialHit
+              ? '在应用本地黑名单与 B 站黑名单里'
+              : localHit
+              ? '在应用本地黑名单里'
+              : '在 B 站黑名单里',
           snippet: subject.uid?.toString(),
         ),
       );
@@ -284,7 +292,9 @@ class FilterEngine {
   }) {
     int priority(FilterSource source) => switch (source) {
       FilterSource.local => 0,
-      FilterSource.official => 1,
+      // 本地黑名单和 B 站黑名单是同一档：都是「名单」，不该互相压过，
+      // 谁先命中就按谁；区分它们只为了日志和遮罩提示说人话。
+      FilterSource.localBlacklist || FilterSource.official => 1,
       FilterSource.manual => 2,
       FilterSource.legacy => 3,
     };
@@ -762,18 +772,26 @@ class FilterEngine {
   }
 
   bool _hitsUidLength(FilterCondition condition, int uid) {
+    // 位数换算成 UID 数值区间。Dart 的 int 是 64 位补码，10^19 已经溢出成负数，
+    // 以前用户手滑填「20 位」会让 `uid >= 负数` 恒成立，一条笔误把整页清空。
+    // 这里改成饱和到 int 上限，位数超出可能范围时自然判不中。
+    const maxInt = 0x7fffffffffffffff;
+
     int minFor(int length) {
+      if (length <= 0) return 1;
       var value = 1;
       for (var i = 1; i < length; i++) {
+        if (value > maxInt ~/ 10) return maxInt;
         value *= 10;
       }
       return value;
     }
 
     int maxFor(int length) {
-      if (length >= 19) return 0x7fffffffffffffff;
+      if (length <= 0) return 0;
       var value = 9;
       for (var i = 1; i < length; i++) {
+        if (value > (maxInt - 9) ~/ 10) return maxInt;
         value = value * 10 + 9;
       }
       return value;

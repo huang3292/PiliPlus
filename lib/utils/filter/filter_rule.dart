@@ -82,6 +82,11 @@ enum DynamicContext {
 enum FilterSource {
   manual('手动规则'),
   local('条目里隐藏'),
+
+  /// 应用自己的本地黑名单（`GlobalData.blackMids`）。以前这种情况会被
+  /// 记成 [official]，日志于是出现「理由是本地黑名单、来源写 B 站黑名单」
+  /// 的自相矛盾，遮罩提示也跟着错。
+  localBlacklist('应用本地黑名单'),
   official('B 站黑名单'),
   legacy('旧关键词迁移');
 

@@ -73,10 +73,20 @@ abstract final class FilterLog {
 
   /// 单行截断。标题、评论里带换行的不少，整段打出来会把一条日志拆成好几行，
   /// 用控制台过滤时反而找不到。
+  ///
+  /// 截断点要避开代理对：标题里 emoji 很常见，切在代理对中间会打出半个字符，
+  /// 控制台显示成乱码，也没法按片段搜索。
   static String clip(Object? value, [int max = 48]) {
     if (value == null) return '-';
     final text = value.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
     if (text.isEmpty) return '-';
-    return text.length <= max ? text : '${text.substring(0, max)}…';
+    if (text.length <= max) return text;
+    var end = max;
+    if (end > 0 && _isHighSurrogate(text.codeUnitAt(end - 1))) {
+      end -= 1;
+    }
+    return '${text.substring(0, end)}…';
   }
+
+  static bool _isHighSurrogate(int unit) => unit >= 0xD800 && unit <= 0xDBFF;
 }

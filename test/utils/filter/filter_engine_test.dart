@@ -602,7 +602,7 @@ void main() {
       expect(decision.action, FilterAction.placeholder);
     });
 
-    test('B 站黑名单高于通用规则', () {
+    test('黑名单高于通用规则', () {
       final decision = engine([
         rule(
           FilterTarget.reply,
@@ -610,7 +610,10 @@ void main() {
           action: FilterAction.placeholder,
         ),
       ]).decide(target: FilterTarget.reply, subject: reply, blacklisted: true);
-      expect(decision.source, FilterSource.official);
+      // 这里只开本地名单（blacklisted: true，没有 officialBlacklist），
+      // 所以来源只能是 localBlacklist；以前一律写成 official，
+      // 日志里会出现「理由是本地黑名单、来源是 B 站黑名单」。
+      expect(decision.source, FilterSource.localBlacklist);
       expect(decision.action, FilterAction.collapse);
     });
 
