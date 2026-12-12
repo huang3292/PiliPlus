@@ -1,4 +1,5 @@
 import 'package:PiliPlus/utils/filter/filter_engine.dart';
+import 'package:PiliPlus/utils/filter/filter_log.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// 命中隐藏规则后盖在原条目上的占位层。尺寸与点击区域跟原条目一致，
@@ -19,6 +20,17 @@ class HiddenOverlay extends StatefulWidget {
   State<HiddenOverlay> createState() => _HiddenOverlayState();
 }
 
+/// 用户点开遮罩打一条日志：排查「点了没反应」时能确认是渲染没接上还是点偏了。
+void _logReveal(
+  String kind,
+  String label,
+  FilterDecision decision,
+) => FilterLog.event(
+  kind,
+  '展开「${FilterLog.clip(label, 12)}」'
+  '${decision.snippet == null ? '' : ' · 命中「${FilterLog.clip(decision.snippet, 16)}」'}',
+);
+
 class _HiddenOverlayState extends State<HiddenOverlay> {
   bool _revealed = false;
 
@@ -34,43 +46,97 @@ class _HiddenOverlayState extends State<HiddenOverlay> {
           child: Material(
             color: colorScheme.secondaryContainer,
             child: InkWell(
-              onTap: () => setState(() => _revealed = true),
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
+              onTap: () {
+                _logReveal('遮罩', widget.label, widget.decision);
+                setState(() => _revealed = true);
+              },
+              // 遮罩高度跟着原条目走：楼中楼那种只有一两行的短条目装不下
+              // 图标 + 两行字，硬塞会 RenderFlex overflow（真机是黄黑条纹）。
+              // 按可用高度分三档，矮条目自动降级成更紧凑的样式。
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final height = constraints.maxHeight;
+                  if (height < 30) {
+                    return Center(
+                      child: Icon(
                         Icons.visibility_off_outlined,
-                        size: 20,
+                        size: 16,
                         color: colorScheme.onSecondaryContainer,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        widget.label,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: colorScheme.onSecondaryContainer,
+                    );
+                  }
+                  if (height < 52) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Center(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.visibility_off_outlined,
+                              size: 16,
+                              color: colorScheme.onSecondaryContainer,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                '${widget.label} · ${_reasonText()}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: colorScheme.onSecondaryContainer,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      Text(
-                        _reasonText(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: colorScheme.onSecondaryContainer.withValues(
-                            alpha: 0.7,
+                    );
+                  }
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.visibility_off_outlined,
+                            size: 20,
+                            color: colorScheme.onSecondaryContainer,
                           ),
-                        ),
+                          const SizedBox(height: 2),
+                          Flexible(
+                            child: Text(
+                              widget.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: colorScheme.onSecondaryContainer,
+                              ),
+                            ),
+                          ),
+                          Flexible(
+                            child: Text(
+                              _reasonText(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: colorScheme.onSecondaryContainer
+                                    .withValues(alpha: 0.7),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                ),
+                    ),
+                  );
+                },
               ),
             ),
           ),
@@ -113,8 +179,7 @@ class _HiddenCollapseState extends State<HiddenCollapse> {
     if (_revealed) return widget.child;
     final colors = Theme.of(context).colorScheme;
     final source = widget.decision.rule?.source ?? widget.decision.source;
-    final title =
-        '${widget.label}${source == null ? '' : '（${source.label}）'}';
+    final title = '${widget.label}${source == null ? '' : '（${source.label}）'}';
     final snippet = widget.decision.snippet;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -125,7 +190,10 @@ class _HiddenCollapseState extends State<HiddenCollapse> {
         return Material(
           color: colors.secondaryContainer,
           child: InkWell(
-            onTap: () => setState(() => _revealed = true),
+            onTap: () {
+              _logReveal('折叠', widget.label, widget.decision);
+              setState(() => _revealed = true);
+            },
             child: tall
                 ? _tallLayout(colors, title, snippet)
                 : _rowLayout(colors, title, snippet),
@@ -151,7 +219,10 @@ class _HiddenCollapseState extends State<HiddenCollapse> {
               snippet == null ? title : '$title · 命中「$snippet」',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 13, color: colors.onSecondaryContainer),
+              style: TextStyle(
+                fontSize: 13,
+                color: colors.onSecondaryContainer,
+              ),
             ),
           ),
           Text('展开', style: TextStyle(fontSize: 13, color: colors.primary)),
