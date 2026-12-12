@@ -85,9 +85,18 @@ class _RenderScaffoldLayout extends RenderBox
 
     final appBar = this.appBar;
     if (appBar != null) {
+      // 高度上限必须是有限的：material_ui 的 AppBar 在 bottom != null 时会
+      // 包一层 Column + Flexible，若上限是 infinity 会直接抛
+      // "children have non-zero flex but incoming height constraints are
+      // unbounded"，连锁 hasSize 断言让整页变黑屏（本地隐藏页就踩过）。
+      // maxHeight 只作上限，appBar 仍按自身 preferredSize 决定实际高度。
       final appBarHeight = ChildLayoutHelper.layoutChild(
         appBar,
-        BoxConstraints.tightFor(width: constraints.maxWidth),
+        BoxConstraints(
+          minWidth: constraints.maxWidth,
+          maxWidth: constraints.maxWidth,
+          maxHeight: constraints.maxHeight,
+        ),
       ).height;
       setOffset(appBar, .zero);
 
