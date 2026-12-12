@@ -272,6 +272,8 @@ class AuthorPanel extends StatelessWidget {
       builder: (context1) {
         final theme = Theme.of(context);
         final moduleAuthor = item.modules.moduleAuthor!;
+        // 动态 id 是 19 位，超出 int32 但在 64 位 int 范围内，可以按条目精确隐藏。
+        final dynId = int.tryParse(item.idStr ?? '');
 
         void hideUser({required bool custom}) {
           final mid = moduleAuthor.mid;
@@ -425,6 +427,23 @@ class AuthorPanel extends StatelessWidget {
                 },
                 minLeadingWidth: 0,
               ),
+              if (dynId != null && dynId > 0)
+                ListTile(
+                  title: Text('仅隐藏本条', style: theme.textTheme.titleSmall),
+                  leading: const Icon(Icons.visibility_off_outlined, size: 19),
+                  onTap: () {
+                    Get.back();
+                    // 不建「隐藏此人」，只按这条动态 id 藏，适合单条转发/单条争议内容。
+                    hideItemOnly(
+                      context,
+                      itemId: dynId,
+                      target: FilterTarget.dyn,
+                      uid: moduleAuthor.mid,
+                      dynamicContext: dynamicContext,
+                    );
+                  },
+                  minLeadingWidth: 0,
+                ),
               if (kDebugMode || moduleAuthor.mid == Accounts.main.mid) ...[
                 ListTile(
                   onTap: () {

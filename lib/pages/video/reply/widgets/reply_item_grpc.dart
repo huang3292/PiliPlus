@@ -1542,6 +1542,29 @@ class ReplyItemGrpc extends StatelessWidget {
             style: TextStyle(fontSize: 14, color: errorColor),
           ),
         ),
+        if (item.id.toInt() > 0)
+          ListTile(
+            onTap: () {
+              Get.back();
+              // 只藏这一楼，不牵连同一个人的其它评论；子评论的 id 是它自己的。
+              hideItemOnly(
+                context,
+                itemId: item.id.toInt(),
+                target: FilterTarget.reply,
+                uid: item.mid.toInt(),
+              );
+            },
+            minLeadingWidth: 0,
+            leading: Icon(
+              Icons.visibility_off_outlined,
+              color: errorColor,
+              size: 19,
+            ),
+            title: Text(
+              '仅隐藏本条',
+              style: TextStyle(fontSize: 14, color: errorColor),
+            ),
+          ),
         if (replyLevel == 1 && !isSubReply && ownerMid == upMid)
           ListTile(
             onTap: () {
