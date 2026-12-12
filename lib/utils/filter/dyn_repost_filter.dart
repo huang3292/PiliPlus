@@ -75,7 +75,7 @@ abstract final class DynRepostFilter {
       paragraph.hasText() ? _nodesText(paragraph.text.nodes) : '';
 
   static String _nodesText(Iterable<TextNode> nodes) =>
-      nodes.map((node) => node.rawText.words).join();
+      nodes.map((node) => node.rawText).join();
 
   static String _descriptions(Iterable<Description> descriptions) => descriptions
       .map((description) => description.text.isNotEmpty

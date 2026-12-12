@@ -30,8 +30,11 @@ class MemberSearchChildController extends CommonListController {
 
   @override
   void checkIsEnd(int length) {
+    // 只有投稿按 total/ps 推算页数；动态搜索走 offset 分页，total 可能缺失，
+    // 拿它判断会把第一页之后全部截断，动态的终止只看 hasMore。
+    if (searchType != MemberSearchType.archive) return;
     final count = controller.counts[searchType.index];
-    if (count != -1 && page >= (count / 20).ceil()) {
+    if (count > 0 && page >= (count / 20).ceil()) {
       isEnd = true;
     }
   }
@@ -43,7 +46,7 @@ class MemberSearchChildController extends CommonListController {
         SearchArchiveReply data = response;
         final count = data.total.toInt();
         controller.counts[searchType.index] = count;
-        if (page >= (count / 20).ceil()) isEnd = true;
+        if (count > 0 && page >= (count / 20).ceil()) isEnd = true;
         return data.archives
             .where(
               (item) =>

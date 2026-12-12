@@ -10,6 +10,7 @@ import 'package:PiliPlus/models/model_hot_video_item.dart';
 import 'package:PiliPlus/pages/home/controller.dart';
 import 'package:PiliPlus/pages/hot/controller.dart';
 import 'package:PiliPlus/pages/rank/view.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:get/get.dart';
@@ -133,6 +134,7 @@ class _HotPageState extends State<HotPage>
                   }
                   return VideoCardH(
                     videoItem: response[index],
+                    videoContext: VideoContext.hot,
                     onRemove: () => controller.loadingState
                       ..value.data!.removeAt(index)
                       ..refresh(),

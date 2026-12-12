@@ -12,6 +12,7 @@ import 'package:PiliPlus/models/common/enum_with_label.dart';
 import 'package:PiliPlus/models/horizontal_video_model.dart';
 import 'package:PiliPlus/pages/member_video_web/base/controller.dart';
 import 'package:PiliPlus/pages/search/widgets/search_text.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -101,7 +102,10 @@ abstract class BaseVideoWebState<
                         controller.onLoadMore();
                       }
                       // TODO: dimension
-                      return VideoCardH(videoItem: response[index]);
+                      return VideoCardH(
+                        videoItem: response[index],
+                        videoContext: VideoContext.space,
+                      );
                     },
                   ),
                 ],

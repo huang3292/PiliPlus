@@ -5,6 +5,7 @@ import 'package:PiliPlus/models/search/result.dart';
 import 'package:PiliPlus/pages/search/widgets/search_text.dart';
 import 'package:PiliPlus/pages/search_panel/video/controller.dart';
 import 'package:PiliPlus/pages/search_panel/view.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -119,6 +120,7 @@ mixin SearchVideoPanelMixin<S extends SearchVideoPanel>
         }
         return VideoCardH(
           videoItem: list[index],
+          videoContext: VideoContext.search,
           onRemove: () => controller.loadingState
             ..value.data!.removeAt(index)
             ..refresh(),
