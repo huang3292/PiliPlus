@@ -5,6 +5,7 @@ import 'package:PiliPlus/models/common/member/search_type.dart';
 import 'package:PiliPlus/pages/dynamics/widgets/dynamic_panel.dart';
 import 'package:PiliPlus/pages/member_search/child/controller.dart';
 import 'package:PiliPlus/pages/member_search/child/widgets/search_archive_grpc.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/waterfall.dart';
@@ -109,7 +110,10 @@ class _MemberSearchChildPageState extends State<MemberSearchChildPage>
     if (index == list.length - 1) {
       _controller.onLoadMore();
     }
-    return DynamicPanel(item: list[index]);
+    return DynamicPanel(
+      item: list[index],
+      dynamicContext: DynamicContext.search,
+    );
   }
 
   @override

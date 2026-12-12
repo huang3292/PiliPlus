@@ -7,6 +7,8 @@ import 'package:PiliPlus/models_new/popular/popular_series_one/config.dart';
 import 'package:PiliPlus/models_new/popular/popular_series_one/data.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
+import 'package:PiliPlus/utils/recommend_filter.dart';
 import 'package:get/get.dart';
 
 class PopularSeriesController
@@ -43,7 +45,17 @@ class PopularSeriesController
   List<HotVideoItemModel>? getDataList(PopularSeriesOneData response) {
     config.value = response.config;
     reminder = response.reminder;
-    return response.list;
+    return response.list
+        ?.where(
+          (item) =>
+              RecommendFilter.decisionFor(
+                item,
+                zone: item.filterZone,
+                videoContext: VideoContext.hot,
+              ).shouldRemove ==
+              false,
+        )
+        .toList(growable: false);
   }
 
   @override

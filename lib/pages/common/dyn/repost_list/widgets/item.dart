@@ -1,5 +1,6 @@
 import 'package:PiliPlus/common/widgets/emote_tooltip.dart';
 import 'package:PiliPlus/common/widgets/gesture/tap_gesture_recognizer.dart';
+import 'package:PiliPlus/common/widgets/hidden_overlay.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/image_grid/image_grid_view.dart';
 import 'package:PiliPlus/common/widgets/pendant_avatar.dart';
@@ -15,6 +16,9 @@ import 'package:PiliPlus/pages/dynamics/widgets/vote.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/bili_utils.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
+import 'package:PiliPlus/utils/filter/dyn_repost_filter.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
+import 'package:PiliPlus/utils/filter/filter_store.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:get/get_core/src/get_main.dart';
 import 'package:get/get_navigation/src/extension_navigation.dart';
@@ -30,6 +34,31 @@ class DynRepostItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: FilterStore.revision,
+      builder: (context, _, __) {
+        final decision = DynRepostFilter.decide(item);
+        if (decision.shouldRemove) return const SizedBox.shrink();
+        final child = _buildItem(context);
+        if (!decision.isHidden) return child;
+        return decision.action == FilterAction.collapse
+            ? HiddenCollapse(
+                key: ValueKey(item.extend.dynIdStr),
+                label: '已隐藏动态',
+                decision: decision,
+                child: child,
+              )
+            : HiddenOverlay(
+                key: ValueKey(item.extend.dynIdStr),
+                label: '已隐藏动态',
+                decision: decision,
+                child: child,
+              );
+      },
+    );
+  }
+
+  Widget _buildItem(BuildContext context) {
     ModuleAuthor? moduleAuthor;
     ModuleOpusSummary? moduleOpusSummary = item.extend.hasOpusSummary()
         ? item.extend.opusSummary

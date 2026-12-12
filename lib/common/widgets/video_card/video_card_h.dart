@@ -26,11 +26,13 @@ class VideoCardH extends StatelessWidget {
     this.onTap,
     this.onViewLater,
     this.onRemove,
+    this.videoContext = VideoContext.other,
   });
   final HorizontalVideoModel videoItem;
   final VoidCallback? onTap;
   final ValueChanged<int>? onViewLater;
   final VoidCallback? onRemove;
+  final VideoContext videoContext;
 
   void onLongPress() => imageSaveDialog(
     bvid: videoItem.bvid,
@@ -46,7 +48,9 @@ class VideoCardH extends StatelessWidget {
         final decision = RecommendFilter.decisionFor(
           videoItem,
           zone: videoItem.filterZone,
+          videoContext: videoContext,
         );
+        if (decision.shouldRemove) return const SizedBox.shrink();
         if (!decision.isHidden) return card(context);
         return decision.action == FilterAction.collapse
             ? HiddenCollapse(
@@ -162,6 +166,7 @@ class VideoCardH extends StatelessWidget {
               iconSize: 17,
               videoItem: videoItem,
               onRemove: onRemove,
+              videoContext: videoContext,
             ),
           ),
         ],

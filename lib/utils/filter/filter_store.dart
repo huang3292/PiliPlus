@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/filter/blacklist_sync.dart';
 import 'package:PiliPlus/utils/filter/filter_engine.dart';
 import 'package:PiliPlus/utils/filter/filter_marks.dart';
 import 'package:PiliPlus/utils/filter/filter_migration.dart';
@@ -52,6 +53,24 @@ abstract final class FilterStore {
   static List<FilterExempt> get activeExempts => _config.exempts
       .where((exempt) => exempt.matchesAccount(Accounts.main.mid))
       .toList(growable: false);
+
+  static List<FilterExempt> get activeOfficialBlacklist {
+    if (_config.officialAccountMid != Accounts.main.mid) return const [];
+    return List.unmodifiable(_config.officialBlacklist);
+  }
+
+  static Set<int> get activeOfficialUids =>
+      activeOfficialBlacklist.map((entry) => entry.uid).toSet();
+
+  static List<FilterRule> explicitLocalUidRules() => [
+    for (final rule in _config.rules)
+      if (localUidForSync(rule) != null) rule,
+  ];
+
+  static Map<int, String> explicitLocalUids() => {
+    for (final rule in explicitLocalUidRules())
+      localUidForSync(rule)!: '',
+  };
 
   static Future<void> load() async {
     var legacyDefaultReset = false;
@@ -554,6 +573,26 @@ abstract final class FilterStore {
   }
 
   // ---------------------------------------------------------------- 官方黑名单
+
+  /// 只把远端黑名单新增到当前账号的官方镜像，不删除任何已有条目。
+  static Future<int> applyRemoteBlacklist(
+    Map<int, String> entries, {
+    required int accountMid,
+  }) async {
+    if (accountMid <= 0) throw ArgumentError.value(accountMid, 'accountMid');
+    if (accountMid != Accounts.main.mid) {
+      throw StateError('只能同步当前账号的官方黑名单镜像');
+    }
+    final known = _config.officialAccountMid == accountMid
+        ? activeOfficialUids
+        : <int>{};
+    final additions = <int, String>{
+      for (final entry in entries.entries)
+        if (entry.key > 0 && !known.contains(entry.key)) entry.key: entry.value,
+    };
+    await addOfficialBlacklists(additions, accountMid: accountMid);
+    return additions.length;
+  }
 
   static Future<void> addOfficialBlacklist(
     int uid, {

@@ -30,6 +30,7 @@ import 'package:PiliPlus/models_new/video/video_shot/data.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/app_sign.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/filter/filter_store.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/recommend_filter.dart';
@@ -92,7 +93,10 @@ abstract final class VideoHttp {
         // 命中隐藏的条目照常保留，由卡片渲染成占位卡。
         if (i['goto'] != 'av') continue;
         final videoItem = RcmdVideoItemModel.fromJson(i);
-        final decision = RecommendFilter.filter(videoItem);
+        final decision = RecommendFilter.filter(
+          videoItem,
+          videoContext: VideoContext.recommend,
+        );
         if (decision == null) continue;
         list.add(videoItem);
       }
@@ -177,6 +181,7 @@ abstract final class VideoHttp {
         final decision = RecommendFilter.filter(
           videoItem,
           zone: zone is String ? zone : null,
+          videoContext: VideoContext.recommend,
         );
         if (decision == null) continue;
         list.add(videoItem);
@@ -195,6 +200,7 @@ abstract final class VideoHttp {
       item,
       zone: item.tname,
       checkDuration: false,
+      videoContext: VideoContext.hot,
     );
     if (decision == null) return null;
     return item;
@@ -211,10 +217,11 @@ abstract final class VideoHttp {
     );
     if (res.data['code'] == 0) {
       return Success(
-        (res.data['data']['list'] as List)
-            .map(_hotWithMark)
-            .whereType<HotVideoItemModel>()
-            .toList(),
+        (res.data['data']['list'] as List).map((i) {
+          final item = HotVideoItemModel.fromJson(i);
+          item.filterZone = item.tname;
+          return item;
+        }).toList(),
       );
     } else {
       return Error(res.data['message']);
@@ -404,6 +411,7 @@ abstract final class VideoHttp {
               item,
               zone: item.tname,
               checkQuality: RecommendFilter.applyFilterToRelatedVideos,
+              videoContext: VideoContext.related,
             );
             if (decision == null) return null;
             return item;

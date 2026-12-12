@@ -85,8 +85,9 @@ class DynamicsDataModel {
   }
 
   DynamicsDataModel.fromJson(
-    Map<String, dynamic> json,
-  ) {
+    Map<String, dynamic> json, {
+    DynamicContext dynamicContext = DynamicContext.main,
+  }) {
     hasMore = json['has_more'];
 
     List? list = json['items'] as List?;
@@ -101,7 +102,7 @@ class DynamicsDataModel {
                     'ADDITIONAL_TYPE_GOODS')) {
           continue;
         }
-        final decision = decisionFor(item);
+        final decision = decisionFor(item, dynamicContext: dynamicContext);
         if (decision.isHidden) {
           // 动作是「直接移除」才真的丢掉，其余保留下来由面板按当前规则渲染。
           if (decision.shouldRemove) continue;

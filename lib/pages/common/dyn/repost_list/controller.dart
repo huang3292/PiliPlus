@@ -3,6 +3,7 @@ import 'package:PiliPlus/grpc/bilibili/app/dynamic/v2.pb.dart'
 import 'package:PiliPlus/grpc/dyn.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
+import 'package:PiliPlus/utils/filter/dyn_repost_filter.dart';
 import 'package:get/get.dart';
 
 class DynRepostController
@@ -14,13 +15,18 @@ class DynRepostController
   final RxInt count;
 
   @override
+  bool get continueWhenEmpty => true;
+
+  @override
   List<DynamicItem>? getDataList(RepostListRsp response) {
     _offset = response.offset;
     count.value = response.totalCount.toInt();
     if (!response.hasMore) {
       isEnd = true;
     }
-    return response.list;
+    return response.list
+        .where((item) => !DynRepostFilter.decide(item).shouldRemove)
+        .toList(growable: false);
   }
 
   @override

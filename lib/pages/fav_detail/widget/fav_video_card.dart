@@ -71,6 +71,7 @@ class FavVideoCardH extends StatelessWidget {
       valueListenable: FilterStore.revision,
       builder: (context, _, __) {
         final decision = FavFilter.decide(item);
+        if (decision.shouldRemove) return const SizedBox.shrink();
         if (!decision.isHidden) return _buildCard(context);
         return decision.action == FilterAction.collapse
             ? HiddenCollapse(

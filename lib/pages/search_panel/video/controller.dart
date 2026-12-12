@@ -7,7 +7,9 @@ import 'package:PiliPlus/pages/search/widgets/search_text.dart';
 import 'package:PiliPlus/pages/search_panel/controller.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
+import 'package:PiliPlus/utils/recommend_filter.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -73,8 +75,21 @@ class SearchVideoController
   }
 
   @override
+  bool get continueWhenEmpty => true;
+
+  @override
   List<SearchVideoItemModel>? getDataList(SearchVideoData response) {
-    return response.list;
+    final list = response.list;
+    if (list == null || list.isEmpty) isEnd = true;
+    return list
+        ?.where(
+          (item) =>
+              !RecommendFilter.decisionFor(
+                item,
+                videoContext: VideoContext.search,
+              ).shouldRemove,
+        )
+        .toList(growable: false);
   }
 
   final Rx<ArchiveFilterType> selectedType = ArchiveFilterType.totalrank.obs;

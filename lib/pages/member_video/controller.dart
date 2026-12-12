@@ -15,8 +15,10 @@ import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/pages/member/controller.dart';
 import 'package:PiliPlus/utils/extension/dimension_ext.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
+import 'package:PiliPlus/utils/recommend_filter.dart';
 import 'package:flutter/widgets.dart' show GlobalKey;
 import 'package:get/get.dart';
 
@@ -118,7 +120,6 @@ class MemberVideoCtr
         isEnd = true;
       }
     }
-    count = type == .season ? data.item?.length : data.count;
     if (page != 0) {
       if (loadingState.value case Success(:final response)) {
         data.item ??= <SpaceArchiveItem>[];
@@ -129,11 +130,40 @@ class MemberVideoCtr
         }
       }
     }
-    firstAid = data.item?.firstOrNull?.param;
-    lastAid = data.item?.lastOrNull?.param;
+    final rawItems = data.item;
+    count = type == .season ? rawItems?.length : data.count;
+    firstAid = rawItems?.firstOrNull?.param;
+    lastAid = rawItems?.lastOrNull?.param;
+    final items = isVideo
+        ? rawItems
+              ?.where(
+                (item) =>
+                    !RecommendFilter.decisionFor(
+                      item,
+                      uid: mid,
+                      nickname: username,
+                      videoId: int.tryParse(item.param ?? ''),
+                      videoContext: VideoContext.space,
+                    ).shouldRemove,
+              )
+              .toList(growable: false)
+        : rawItems;
+    data.item = items;
     isLoadPrevious = false;
-    loadingState.value = Success(data.item);
+    loadingState.value = Success(items);
     return true;
+  }
+
+  @override
+  Future<void> queryData([bool isRefresh = true]) async {
+    await super.queryData(isRefresh);
+    final state = loadingState.value;
+    if (!isLoading &&
+        !isEnd &&
+        state case Success(:final response)
+          when response == null || response.isEmpty) {
+      await queryData(false);
+    }
   }
 
   @override

@@ -5,6 +5,8 @@ import 'package:PiliPlus/models_new/member/search_archive/data.dart';
 import 'package:PiliPlus/models_new/member/search_archive/slist.dart';
 import 'package:PiliPlus/models_new/member/search_archive/vlist.dart';
 import 'package:PiliPlus/pages/member_video_web/base/controller.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
+import 'package:PiliPlus/utils/recommend_filter.dart';
 import 'package:get/get.dart';
 
 class MemberVideoWebCtr
@@ -24,7 +26,17 @@ class MemberVideoWebCtr
 
   @override
   List<VListItemModel>? getDataList(SearchArchiveData response) {
-    return response.list?.vlist;
+    final list = response.list?.vlist;
+    if (list == null || list.isEmpty) isEnd = true;
+    return list
+        ?.where(
+          (item) =>
+              !RecommendFilter.decisionFor(
+                item,
+                videoContext: VideoContext.space,
+              ).shouldRemove,
+        )
+        .toList(growable: false);
   }
 
   @override

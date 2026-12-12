@@ -33,6 +33,7 @@ import 'package:PiliPlus/models_new/space/space_shop/data.dart';
 import 'package:PiliPlus/models_new/upower_rank/data.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/app_sign.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:PiliPlus/utils/wbi_sign.dart';
 import 'package:dio/dio.dart';
@@ -500,7 +501,12 @@ abstract final class MemberHttp {
       },
     );
     if (res.data['code'] == 0) {
-      return Success(DynamicsDataModel.fromJson(res.data['data']));
+      return Success(
+        DynamicsDataModel.fromJson(
+          res.data['data'],
+          dynamicContext: DynamicContext.search,
+        ),
+      );
     } else {
       return Error(res.data['message']);
     }

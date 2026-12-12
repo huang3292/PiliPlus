@@ -14,6 +14,9 @@ abstract class BaseVideoWebCtr<R, T, V> extends CommonListController<R, T>
   Rx<V> get order;
 
   @override
+  bool get continueWhenEmpty => true;
+
+  @override
   void onInit() {
     super.onInit();
     queryData();

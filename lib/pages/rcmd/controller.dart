@@ -20,6 +20,9 @@ class RcmdController extends CommonListController with RefreshImplMixin {
   bool get isEnd => false;
 
   @override
+  bool get continueWhenEmpty => true;
+
+  @override
   void onInit() {
     super.onInit();
     page = 0;

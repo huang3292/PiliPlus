@@ -1,6 +1,7 @@
 import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/common/widgets/dialog/export_import.dart';
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:PiliPlus/pages/filter_rules/blacklist_sync.dart';
 import 'package:PiliPlus/pages/filter_rules/controller.dart';
 import 'package:PiliPlus/pages/filter_rules/default_settings.dart';
 import 'package:PiliPlus/pages/filter_rules/rule_editor.dart';
@@ -60,6 +61,11 @@ class _FilterRulesPageState extends State<FilterRulesPage>
             tooltip: '默认隐藏设置',
             icon: const Icon(Icons.tune),
             onPressed: () => showDefaultHideSettingsDialog(context),
+          ),
+          IconButton(
+            tooltip: '名单同步',
+            icon: const Icon(Icons.sync),
+            onPressed: () => Get.to(() => const BlacklistSyncPage()),
           ),
           IconButton(
             tooltip: '导入/导出规则',
@@ -226,7 +232,7 @@ class _FilterRulesPageState extends State<FilterRulesPage>
               final hits = _controller.rules
                   .where((rule) => rule.enabled && rule.targetsUid(exempt.uid))
                   .length;
-              final official = FilterStore.config.officialBlacklist.any(
+              final official = FilterStore.activeOfficialBlacklist.any(
                 (entry) => entry.uid == exempt.uid,
               );
               showConfirmDialog(

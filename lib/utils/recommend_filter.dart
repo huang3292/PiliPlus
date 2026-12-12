@@ -24,6 +24,7 @@ abstract final class RecommendFilter {
     String? zone,
     bool checkDuration = true,
     bool checkQuality = true,
+    VideoContext videoContext = VideoContext.other,
   }) {
     final followedExempt = item.isFollowed && exemptFilterForFollowed;
     if (checkQuality &&
@@ -31,23 +32,32 @@ abstract final class RecommendFilter {
         _tooWeak(item, checkDuration: checkDuration)) {
       return null;
     }
-    final decision = decisionFor(item, zone: zone);
+    final decision = decisionFor(
+      item,
+      zone: zone,
+      videoContext: videoContext,
+    );
     return decision.shouldRemove ? null : decision;
   }
 
   /// 只判隐藏，不碰质量阈值；卡片在规则变化后用它重算，避免撤销后仍显示占位。
   static FilterDecision decisionFor(
-    BaseVideoItemModel item, {
+    BaseSimpleVideoItemModel item, {
     String? zone,
+    int? uid,
+    String? nickname,
+    int? videoId,
+    VideoContext videoContext = VideoContext.other,
   }) => FilterJudge.decide(
     target: FilterTarget.video,
     subject: FilterSubject(
-      uid: item.owner.mid,
-      nickname: item.owner.name,
-      videoId: item.aid,
+      uid: uid ?? item.owner.mid,
+      nickname: nickname ?? item.owner.name,
+      videoId: videoId ?? (item is BaseVideoItemModel ? item.aid : null),
       videoTitle: item.title,
       videoZone: zone,
     ),
+    videoContext: videoContext,
   );
 
   static bool _tooWeak(

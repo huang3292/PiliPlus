@@ -14,6 +14,7 @@ abstract final class FavFilter {
       videoId: item.id,
       videoTitle: item.title,
     ),
+    videoContext: VideoContext.favorite,
   );
 
   static FilterDecision decideMedia(MediaListItemModel item) =>
@@ -25,5 +26,6 @@ abstract final class FavFilter {
           videoId: item.aid,
           videoTitle: item.title,
         ),
+        videoContext: VideoContext.favorite,
       );
 }

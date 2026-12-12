@@ -27,11 +27,13 @@ import 'package:material_ui/material_ui.dart';
 class VideoCardV extends StatelessWidget {
   final BaseRcmdVideoItemModel videoItem;
   final VoidCallback? onRemove;
+  final VideoContext videoContext;
 
   const VideoCardV({
     super.key,
     required this.videoItem,
     this.onRemove,
+    this.videoContext = VideoContext.other,
   });
 
   Future<void> onPushDetail() async {
@@ -91,7 +93,9 @@ class VideoCardV extends StatelessWidget {
         final decision = RecommendFilter.decisionFor(
           videoItem,
           zone: videoItem.filterZone,
+          videoContext: videoContext,
         );
+        if (decision.shouldRemove) return const SizedBox.shrink();
         if (!decision.isHidden) return card(context);
         return decision.action == FilterAction.collapse
             ? HiddenCollapse(
@@ -173,6 +177,7 @@ class VideoCardV extends StatelessWidget {
               iconSize: 17,
               videoItem: videoItem,
               onRemove: onRemove,
+              videoContext: videoContext,
             ),
           ),
       ],

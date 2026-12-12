@@ -5,6 +5,8 @@ import 'package:PiliPlus/models/common/member/web_ss_type.dart';
 import 'package:PiliPlus/models_new/member/season_web/archive.dart';
 import 'package:PiliPlus/models_new/member/season_web/data.dart';
 import 'package:PiliPlus/pages/member_video_web/base/controller.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
+import 'package:PiliPlus/utils/recommend_filter.dart';
 import 'package:get/get.dart';
 
 class MemberSSWebCtr
@@ -24,7 +26,17 @@ class MemberSSWebCtr
 
   @override
   List<SeasonArchive>? getDataList(SeasonWebData response) {
-    return response.archives;
+    final list = response.archives;
+    if (list == null || list.isEmpty) isEnd = true;
+    return list
+        ?.where(
+          (item) =>
+              !RecommendFilter.decisionFor(
+                item,
+                videoContext: VideoContext.space,
+              ).shouldRemove,
+        )
+        .toList(growable: false);
   }
 
   @override

@@ -1,5 +1,5 @@
 import 'package:PiliPlus/grpc/bilibili/app/interfaces/v1.pb.dart'
-    show SearchArchiveReply;
+    show Arc, SearchArchiveReply;
 import 'package:PiliPlus/grpc/space.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/member.dart';
@@ -7,6 +7,9 @@ import 'package:PiliPlus/models/common/member/search_type.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/pages/member_search/controller.dart';
+import 'package:PiliPlus/utils/filter/filter_engine.dart';
+import 'package:PiliPlus/utils/filter/filter_judge.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:fixnum/fixnum.dart' show Int64;
 
 class MemberSearchChildController extends CommonListController {
@@ -23,9 +26,12 @@ class MemberSearchChildController extends CommonListController {
   String? offset;
 
   @override
+  bool get continueWhenEmpty => true;
+
+  @override
   void checkIsEnd(int length) {
     final count = controller.counts[searchType.index];
-    if (count != -1 && length >= count) {
+    if (count != -1 && page >= (count / 20).ceil()) {
       isEnd = true;
     }
   }
@@ -35,8 +41,19 @@ class MemberSearchChildController extends CommonListController {
     switch (searchType) {
       case MemberSearchType.archive:
         SearchArchiveReply data = response;
-        controller.counts[searchType.index] = data.total.toInt();
-        return data.archives;
+        final count = data.total.toInt();
+        controller.counts[searchType.index] = count;
+        if (page >= (count / 20).ceil()) isEnd = true;
+        return data.archives
+            .where(
+              (item) =>
+                  !FilterJudge.decide(
+                    target: FilterTarget.video,
+                    subject: _archiveSubject(item),
+                    videoContext: VideoContext.search,
+                  ).shouldRemove,
+            )
+            .toList(growable: false);
       case MemberSearchType.dynamic:
         DynamicsDataModel data = response;
         offset = data.offset;
@@ -46,6 +63,16 @@ class MemberSearchChildController extends CommonListController {
         controller.counts[searchType.index] = data.total ?? 0;
         return data.items;
     }
+  }
+
+  FilterSubject _archiveSubject(Arc item) {
+    final archive = item.archive;
+    return FilterSubject(
+      uid: archive.author.mid.toInt(),
+      nickname: archive.author.name,
+      videoId: archive.aid.toInt(),
+      videoTitle: archive.title,
+    );
   }
 
   @override
