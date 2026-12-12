@@ -352,13 +352,22 @@ abstract final class FilterStore {
     await save(_config.copyWith(display: display));
   }
 
-  /// 黑名单作用在哪些范围上（视频 / 评论 / 动态），默认三个都生效。
-  static Future<void> setBlacklistTargets(Set<FilterTarget> targets) async {
+  /// B 站黑名单镜像作用在哪些范围上（视频 / 评论 / 动态）。
+  static Future<void> setOfficialTargets(Set<FilterTarget> targets) async {
     final next = <FilterTarget>{
       for (final target in FilterTarget.values)
         if (targets.contains(target)) target,
     };
-    await save(_config.copyWith(blacklistTargets: next));
+    await save(_config.copyWith(officialTargets: next));
+  }
+
+  /// 应用本地黑名单作用在哪些范围上。
+  static Future<void> setLocalTargets(Set<FilterTarget> targets) async {
+    final next = <FilterTarget>{
+      for (final target in FilterTarget.values)
+        if (targets.contains(target)) target,
+    };
+    await save(_config.copyWith(localTargets: next));
   }
 
   /// 条目上的「隐藏此人」：同一个 uid 可以只隐藏评论，也可以一起隐藏视频和动态。

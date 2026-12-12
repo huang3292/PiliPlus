@@ -308,60 +308,88 @@ class _FilterRulesPageState extends State<FilterRulesPage>
     ].join('、');
   }
 
-  /// 黑名单（B 站镜像 + 应用本地名单）作用在哪些范围上。
+  /// B 站黑名单镜像和应用本地黑名单，各自选作用范围。
   Future<void> _showBlacklistScope() async {
-    final selected = {...FilterStore.config.blacklistTargets};
+    final official = {...FilterStore.config.officialTargets};
+    final local = {...FilterStore.config.localTargets};
     final saved = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
-        builder: (context, modalSetState) => AlertDialog(
-          title: const Text('黑名单作用范围'),
-          content: Material(
-            type: MaterialType.transparency,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final target in kFilterScopes)
-                  CheckboxListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    value: selected.contains(target),
-                    title: Text(target.label),
-                    onChanged: (value) => modalSetState(() {
-                      if (value == true) {
-                        selected.add(target);
-                      } else {
-                        selected.remove(target);
-                      }
-                    }),
-                  ),
-                Text(
-                  'B 站黑名单和应用本地名单只在这些范围生效，默认三个都开。',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).colorScheme.outline,
-                  ),
+        builder: (context, modalSetState) {
+          Widget group(
+            String title,
+            Set<FilterTarget> selected,
+            String hint,
+          ) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: const TextStyle(fontSize: 13)),
+              for (final target in kFilterScopes)
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  value: selected.contains(target),
+                  title: Text(target.label),
+                  onChanged: (value) => modalSetState(() {
+                    if (value == true) {
+                      selected.add(target);
+                    } else {
+                      selected.remove(target);
+                    }
+                  }),
                 ),
-              ],
+              Text(
+                hint,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.outline,
+                ),
+              ),
+            ],
+          );
+          return AlertDialog(
+            title: const Text('黑名单作用范围'),
+            content: Material(
+              type: MaterialType.transparency,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    group(
+                      'B 站黑名单（同步来的镜像）',
+                      official,
+                      '只影响镜像名单，默认三个范围都生效。',
+                    ),
+                    const Divider(),
+                    group(
+                      '本地黑名单（应用自己记的）',
+                      local,
+                      '不分账号，和上面的镜像各管各的。',
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: selected.isEmpty
-                  ? null
-                  : () => Navigator.of(context).pop(true),
-              child: const Text('保存'),
-            ),
-          ],
-        ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: official.isEmpty && local.isEmpty
+                    ? null
+                    : () => Navigator.of(context).pop(true),
+                child: const Text('保存'),
+              ),
+            ],
+          );
+        },
       ),
     );
     if (saved != true) return;
-    await _controller.setBlacklistTargets(selected);
+    await _controller.setOfficialTargets(official);
+    await _controller.setLocalTargets(local);
     SmartDialog.showToast('已保存黑名单作用范围');
   }
 

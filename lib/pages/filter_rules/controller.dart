@@ -67,8 +67,11 @@ class FilterRulesController extends GetxController {
   Future<void> setAction(FilterTarget target, FilterAction? action) =>
       FilterStore.setAction(target, action);
 
-  Future<void> setBlacklistTargets(Set<FilterTarget> targets) =>
-      FilterStore.setBlacklistTargets(targets);
+  Future<void> setOfficialTargets(Set<FilterTarget> targets) =>
+      FilterStore.setOfficialTargets(targets);
+
+  Future<void> setLocalTargets(Set<FilterTarget> targets) =>
+      FilterStore.setLocalTargets(targets);
 
   Future<void> removeExempt(FilterExempt exempt) =>
       FilterStore.removeExempt(exempt.uid);
@@ -162,7 +165,8 @@ class FilterRulesController extends GetxController {
             ? FilterStore.config.officialAccountMid
             : Accounts.main.mid,
         display: display,
-        blacklistTargets: FilterStore.config.blacklistTargets,
+        officialTargets: FilterStore.config.officialTargets,
+        localTargets: FilterStore.config.localTargets,
         legacySnapshot: FilterStore.config.legacySnapshot,
         warnings: [
           ...FilterStore.config.warnings,

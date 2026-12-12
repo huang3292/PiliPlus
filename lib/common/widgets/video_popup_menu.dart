@@ -312,6 +312,18 @@ class VideoPopupMenu extends StatelessWidget {
                   const Icon(Icons.more_horiz, size: 16),
                   () => hideUser(custom: true),
                 ),
+                if (_itemId != null)
+                  _VideoCustomAction(
+                    '仅隐藏本条',
+                    const Icon(Icons.visibility_off_outlined, size: 16),
+                    () => hideItemOnly(
+                      context,
+                      itemId: _itemId!,
+                      target: FilterTarget.video,
+                      uid: videoItem.owner.mid,
+                      videoContext: videoContext,
+                    ),
+                  ),
                 _VideoCustomAction(
                   "${MineController.anonymity.value ? '退出' : '进入'}无痕模式",
                   MineController.anonymity.value

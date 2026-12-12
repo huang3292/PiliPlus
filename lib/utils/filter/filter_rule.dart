@@ -692,8 +692,11 @@ class FilterConfig {
   /// 各范围命中后怎么显示；没设置的用 [FilterTarget.defaultAction]。
   final Map<FilterTarget, FilterAction> display;
 
-  /// 黑名单（B 站镜像 + 应用级本地名单）作用在哪些范围上，默认三个都生效。
-  final Set<FilterTarget> blacklistTargets;
+  /// B 站黑名单镜像作用在哪些范围上，默认三个都生效。
+  final Set<FilterTarget> officialTargets;
+
+  /// 应用本地黑名单（不分账号的旧列表）作用在哪些范围上。
+  final Set<FilterTarget> localTargets;
 
   /// 解析时被丢弃的内容，界面上要提示，不能静默。
   final List<String> warnings;
@@ -714,7 +717,8 @@ class FilterConfig {
     this.officialBlacklist = const [],
     this.officialAccountMid,
     this.display = const {},
-    this.blacklistTargets = defaultBlacklistTargets,
+    this.officialTargets = defaultBlacklistTargets,
+    this.localTargets = defaultBlacklistTargets,
     this.warnings = const [],
     this.legacySnapshot = const {},
   });
@@ -727,13 +731,16 @@ class FilterConfig {
   FilterAction actionFor(FilterTarget target) =>
       display[target] ?? target.defaultAction;
 
-  /// 这个范围会不会被黑名单命中。
-  bool blacklistHits(FilterTarget target) =>
-      officialBlacklist.isNotEmpty && blacklistTargets.contains(target);
+  /// 这个范围会不会被 B 站黑名单镜像命中。
+  bool officialHits(FilterTarget target) =>
+      officialBlacklist.isNotEmpty && officialTargets.contains(target);
+
+  /// 这个范围会不会被应用本地黑名单命中。
+  bool localHits(FilterTarget target) => localTargets.contains(target);
 
   bool get hasActiveRules =>
       rules.any((rule) => rule.enabled) ||
-      (officialBlacklist.isNotEmpty && blacklistTargets.isNotEmpty);
+      (officialBlacklist.isNotEmpty && officialTargets.isNotEmpty);
 
   FilterConfig copyWith({
     int? version,
@@ -742,7 +749,8 @@ class FilterConfig {
     List<FilterExempt>? officialBlacklist,
     int? officialAccountMid,
     Map<FilterTarget, FilterAction>? display,
-    Set<FilterTarget>? blacklistTargets,
+    Set<FilterTarget>? officialTargets,
+    Set<FilterTarget>? localTargets,
     List<String>? warnings,
     Map<String, String>? legacySnapshot,
   }) => FilterConfig(
@@ -752,7 +760,8 @@ class FilterConfig {
     officialBlacklist: officialBlacklist ?? this.officialBlacklist,
     officialAccountMid: officialAccountMid ?? this.officialAccountMid,
     display: display ?? this.display,
-    blacklistTargets: blacklistTargets ?? this.blacklistTargets,
+    officialTargets: officialTargets ?? this.officialTargets,
+    localTargets: localTargets ?? this.localTargets,
     warnings: warnings ?? this.warnings,
     legacySnapshot: legacySnapshot ?? this.legacySnapshot,
   );
@@ -769,9 +778,12 @@ class FilterConfig {
       'displaySettings': {
         for (final entry in display.entries) entry.key.name: entry.value.name,
       },
-    if (blacklistTargets.length != defaultBlacklistTargets.length ||
-        !blacklistTargets.containsAll(defaultBlacklistTargets))
-      'blacklistTargets': blacklistTargets.map((e) => e.name).toList(),
+    if (officialTargets.length != defaultBlacklistTargets.length ||
+        !officialTargets.containsAll(defaultBlacklistTargets))
+      'officialTargets': officialTargets.map((e) => e.name).toList(),
+    if (localTargets.length != defaultBlacklistTargets.length ||
+        !localTargets.containsAll(defaultBlacklistTargets))
+      'localTargets': localTargets.map((e) => e.name).toList(),
     if (legacySnapshot.isNotEmpty) 'legacySnapshot': legacySnapshot,
   };
 
@@ -843,17 +855,21 @@ class FilterConfig {
       });
     }
 
-    final rawBlacklistTargets = json['blacklistTargets'];
-    var blacklistTargets = defaultBlacklistTargets;
-    if (rawBlacklistTargets is List) {
-      blacklistTargets = <FilterTarget>{
-        for (final item in rawBlacklistTargets)
+    Set<FilterTarget> parseTargets(Object? raw, String key) {
+      if (raw == null) return defaultBlacklistTargets;
+      if (raw is! List) {
+        warnings.add('$key 格式损坏，已按全部范围处理');
+        return defaultBlacklistTargets;
+      }
+      return <FilterTarget>{
+        for (final item in raw)
           for (final target in FilterTarget.values)
             if (item == target.name) target,
       };
-    } else if (rawBlacklistTargets != null) {
-      warnings.add('黑名单作用范围格式损坏，已按全部范围处理');
     }
+
+    final officialTargets = parseTargets(json['officialTargets'], '黑名单作用范围');
+    final localTargets = parseTargets(json['localTargets'], '本地黑名单作用范围');
 
     final rawSnapshot = json['legacySnapshot'];
     final legacySnapshot = <String, String>{
@@ -872,7 +888,8 @@ class FilterConfig {
           ? json['officialAccountMid'] as int
           : null,
       display: display,
-      blacklistTargets: blacklistTargets,
+      officialTargets: officialTargets,
+      localTargets: localTargets,
       warnings: warnings,
       legacySnapshot: legacySnapshot,
     );

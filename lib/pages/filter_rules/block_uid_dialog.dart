@@ -36,6 +36,34 @@ Future<void> hideUserWithDefaults(
   );
 }
 
+/// 条目菜单里的「仅隐藏本条」：不按用户，只藏这一条。
+Future<void> hideItemOnly(
+  BuildContext context, {
+  required int itemId,
+  required FilterTarget target,
+  int? uid,
+  VideoContext? videoContext,
+  DynamicContext? dynamicContext,
+  VoidCallback? onBlocked,
+}) {
+  final settings = _withCurrentContext(
+    FilterStore.defaults,
+    videoContext: videoContext,
+    dynamicContext: dynamicContext,
+  );
+  return _performHide(
+    context,
+    uid: uid ?? 0,
+    nickname: null,
+    presets: {target},
+    itemId: itemId,
+    settings: settings,
+    itemOnly: true,
+    alsoOfficial: false,
+    onBlocked: onBlocked,
+  );
+}
+
 Future<void> showBlockUserDialog(
   BuildContext context, {
   required int uid,
@@ -92,7 +120,7 @@ Future<bool> _performHide(
   required bool alsoOfficial,
   VoidCallback? onBlocked,
 }) async {
-  if (uid <= 0) {
+  if (uid <= 0 && !itemOnly) {
     SmartDialog.showToast('该条目没有有效作者 UID，无法按用户隐藏');
     return false;
   }

@@ -185,19 +185,17 @@ class FilterEngine {
     );
     if (explicit != null) return explicit;
 
-    final official =
-        _config.blacklistTargets.contains(target) &&
-        (blacklisted ||
-            (useOfficialBlacklist &&
-                subject.uid != null &&
-                _config.officialBlacklist.any(
-                  (entry) => entry.uid == subject.uid,
-                )));
-    if (official) {
+    final localHit = blacklisted && _config.localHits(target);
+    final officialHit =
+        useOfficialBlacklist &&
+        _config.officialHits(target) &&
+        subject.uid != null &&
+        _config.officialBlacklist.any((entry) => entry.uid == subject.uid);
+    if (localHit || officialHit) {
       return FilterDecision.hidden(
         action: _config.actionFor(target),
         source: FilterSource.official,
-        reason: blacklisted && !useOfficialBlacklist
+        reason: localHit
             ? '在应用本地黑名单里'
             : '在 B 站黑名单里',
         snippet: subject.uid?.toString(),
