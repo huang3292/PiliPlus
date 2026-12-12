@@ -440,7 +440,7 @@ class FilterEngine {
       }
       final haystack = _fold(value, condition.caseSensitive);
       final index = haystack.indexOf(_fold(needle, condition.caseSensitive));
-      if (index < 0) continue;
+      if (index < 0 || index >= value.length) continue;
       final end = index + needle.length;
       return value.substring(index, end > value.length ? value.length : end);
     }
