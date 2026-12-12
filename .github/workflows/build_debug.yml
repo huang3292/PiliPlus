@@ -53,12 +53,6 @@ jobs:
             - name: 编译 debug APK
               run: flutter build apk --debug --no-pub
 
-            # 过滤器的规则/迁移是纯计算，能在 CI 上跑；native assets 在 Linux
-            # runner 上不一定装得上编译器，失败不挡产物，只标记出来。
-            - name: 单元测试（失败不影响产物）
-              continue-on-error: true
-              run: flutter test --no-pub test/utils/filter
-
             - name: 重命名
               run: |
                   mkdir -p artifacts
@@ -73,3 +67,17 @@ jobs:
                   path: artifacts/*.apk
                   if-no-files-found: error
                   retention-days: 14
+
+            # 过滤器的规则/迁移是纯计算，本来能在 CI 上跑，但依赖链里
+            # cnativeapi 的 native assets 钩子会调 pkg-config 找 gtk+-3.0 / x11 / xi，
+            # runner 上默认没有这些开发包，不装就直接 Bad state 退出（之前加上
+            # continue-on-error 才显得「通过」，其实一条测试都没跑）。
+            # 放在上传之后：环境问题最多让 job 标红，不会把已经编好的包丢掉。
+            - name: 安装测试依赖（GTK/X11 头文件）
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y --no-install-recommends \
+                    pkg-config libgtk-3-dev libxi-dev libx11-dev
+
+            - name: 单元测试
+              run: flutter test --no-pub test/utils/filter
