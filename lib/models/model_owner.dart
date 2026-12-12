@@ -21,7 +21,8 @@ class Owner implements BaseOwner {
   @HiveField(2)
   String? face;
 
-  Owner.fromJson(Map<String, dynamic> json) {
+  Owner.fromJson(Map<String, dynamic>? json) {
+    if (json == null) return;
     mid = safeToInt(json["mid"]);
     name = json["name"];
     face = json['face'];

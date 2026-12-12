@@ -11,6 +11,7 @@ import 'package:PiliPlus/models_new/space/space_archive/item.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/extension/dimension_ext.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -201,6 +202,7 @@ class VideoCardHMemberVideo extends StatelessWidget {
             child: VideoPopupMenu(
               iconSize: 17,
               videoItem: videoItem,
+              videoContext: VideoContext.space,
             ),
           ),
         ],
