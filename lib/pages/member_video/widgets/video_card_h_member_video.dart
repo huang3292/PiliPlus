@@ -1,5 +1,6 @@
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
+import 'package:PiliPlus/common/widgets/hidden_overlay.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/video_progress_indicator.dart';
@@ -12,8 +13,10 @@ import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/extension/dimension_ext.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
+import 'package:PiliPlus/utils/filter/filter_store.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
+import 'package:PiliPlus/utils/recommend_filter.dart';
 import 'package:material_ui/material_ui.dart';
 
 // 视频卡片 - 水平布局
@@ -24,14 +27,54 @@ class VideoCardHMemberVideo extends StatelessWidget {
     this.onTap,
     this.bvid,
     this.fromViewAid,
+    this.ownerMid,
+    this.ownerName,
   });
   final SpaceArchiveItem videoItem;
   final VoidCallback? onTap;
   final dynamic bvid;
   final String? fromViewAid;
 
+  /// 空间主人 UID。投稿卡自己的 `owner.mid` 在 gRPC 解析时被置 0，
+  /// 不补这个值的话，从空间点「隐藏此人」会写出一条 uid=0 的无效规则。
+  final int? ownerMid;
+
+  /// 空间主人昵称，只用于在规则里记一笔「这条是谁」，匹配仍然只认 UID。
+  final String? ownerName;
+
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: FilterStore.revision,
+      builder: (context, _, _) {
+        final decision = RecommendFilter.decisionFor(
+          videoItem,
+          uid: ownerMid,
+          nickname: ownerName,
+          videoId: int.tryParse(videoItem.param ?? ''),
+          videoContext: VideoContext.space,
+        );
+        if (decision.shouldRemove) return const SizedBox.shrink();
+        if (!decision.isHidden) return card(context);
+        final key = ValueKey('space-arc-${videoItem.param ?? videoItem.bvid}');
+        return decision.action == FilterAction.collapse
+            ? HiddenCollapse(
+                key: key,
+                label: '已隐藏视频',
+                decision: decision,
+                child: card(context),
+              )
+            : HiddenOverlay(
+                key: key,
+                label: '已隐藏视频',
+                decision: decision,
+                child: card(context),
+              );
+      },
+    );
+  }
+
+  Widget card(BuildContext context) {
     final theme = Theme.of(context);
     void onLongPress() => imageSaveDialog(
       title: videoItem.title,
@@ -203,6 +246,7 @@ class VideoCardHMemberVideo extends StatelessWidget {
               iconSize: 17,
               videoItem: videoItem,
               videoContext: VideoContext.space,
+              ownerMid: ownerMid,
             ),
           ),
         ],

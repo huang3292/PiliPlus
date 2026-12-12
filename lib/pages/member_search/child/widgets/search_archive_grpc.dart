@@ -1,22 +1,29 @@
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/custom_icon.dart';
+import 'package:PiliPlus/common/widgets/hidden_overlay.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/stat/stat.dart';
 import 'package:PiliPlus/grpc/bilibili/app/interfaces/v1.pb.dart' show Arc;
 import 'package:PiliPlus/http/user.dart';
+import 'package:PiliPlus/pages/filter_rules/block_uid_dialog.dart';
 import 'package:PiliPlus/models/common/badge_type.dart';
 import 'package:PiliPlus/models/common/stat_type.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
 import 'package:PiliPlus/utils/em.dart';
 import 'package:PiliPlus/utils/extension/dimension_ext.dart';
+import 'package:PiliPlus/utils/filter/arc_subject.dart';
+import 'package:PiliPlus/utils/filter/filter_judge.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
+import 'package:PiliPlus/utils/filter/filter_store.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:fixnum/fixnum.dart' show Int64;
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -30,6 +37,39 @@ class SearchArchiveGrpc extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 规则会随设置/手动隐藏变化，卡片自己订阅 revision，命中后立刻换成
+    // 占位或折叠，不用等列表重新拉取。
+    return ValueListenableBuilder<int>(
+      valueListenable: FilterStore.revision,
+      builder: (context, _, _) {
+        final decision = FilterJudge.decide(
+          target: FilterTarget.video,
+          subject: arcSubject(item),
+          videoContext: VideoContext.search,
+        );
+        // controller 已经把「完全隐藏」的条目从数据里剔掉了；这里再判一次
+        // 是为了运行中改规则时卡片也能立刻消失，不会残留一张空卡。
+        if (decision.shouldRemove) return const SizedBox.shrink();
+        if (!decision.isHidden) return card(context);
+        final key = ValueKey('search-arc-${item.archive.aid}');
+        return decision.action == FilterAction.collapse
+            ? HiddenCollapse(
+                key: key,
+                label: '已隐藏视频',
+                decision: decision,
+                child: card(context),
+              )
+            : HiddenOverlay(
+                key: key,
+                label: '已隐藏视频',
+                decision: decision,
+                child: card(context),
+              );
+      },
+    );
+  }
+
+  Widget card(BuildContext context) {
     final arc = item.archive;
     final bvid = IdUtils.av2bv(arc.aid.toInt());
     final regTitle = Em.regTitle(arc.title);
@@ -39,6 +79,34 @@ class SearchArchiveGrpc extends StatelessWidget {
       title: titleStr,
       cover: arc.pic,
     );
+    final authorMid = arc.author.mid.toInt();
+    final itemId = arc.aid.toInt();
+    const videoContext = VideoContext.search;
+    void hideUser({required bool custom}) {
+      if (authorMid <= 0) {
+        SmartDialog.showToast('该条目没有有效作者 UID，无法按用户隐藏');
+        return;
+      }
+      if (custom) {
+        showBlockUserDialog(
+          context,
+          uid: authorMid,
+          nickname: arc.author.name,
+          presets: const {FilterTarget.video},
+          itemId: itemId,
+          videoContext: videoContext,
+        );
+      } else {
+        hideUserWithDefaults(
+          context,
+          uid: authorMid,
+          nickname: arc.author.name,
+          presets: const {FilterTarget.video},
+          itemId: itemId,
+          videoContext: videoContext,
+        );
+      }
+    }
     return Material(
       type: MaterialType.transparency,
       child: Stack(
@@ -148,6 +216,47 @@ class SearchArchiveGrpc extends StatelessWidget {
                     ],
                   ),
                 ),
+                PopupMenuItem(
+                  height: 45,
+                  onTap: () => hideUser(custom: false),
+                  child: const Row(
+                    spacing: 6,
+                    children: [
+                      Icon(Icons.block_outlined, size: 16),
+                      Text('隐藏此人', style: TextStyle(fontSize: 13)),
+                    ],
+                  ),
+                ),
+                PopupMenuItem(
+                  height: 45,
+                  onTap: () => hideUser(custom: true),
+                  child: const Row(
+                    spacing: 6,
+                    children: [
+                      Icon(Icons.more_horiz, size: 16),
+                      Text('⋯ 自定义隐藏', style: TextStyle(fontSize: 13)),
+                    ],
+                  ),
+                ),
+                if (itemId > 0)
+                  PopupMenuItem(
+                    height: 45,
+                    // 「仅隐藏本条」：不按作者，只按视频 avid 藏这一条。
+                    onTap: () => hideItemOnly(
+                      context,
+                      itemId: itemId,
+                      target: FilterTarget.video,
+                      uid: authorMid,
+                      videoContext: videoContext,
+                    ),
+                    child: const Row(
+                      spacing: 6,
+                      children: [
+                        Icon(Icons.visibility_off_outlined, size: 16),
+                        Text('仅隐藏本条', style: TextStyle(fontSize: 13)),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),

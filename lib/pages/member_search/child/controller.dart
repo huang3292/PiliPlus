@@ -1,5 +1,5 @@
 import 'package:PiliPlus/grpc/bilibili/app/interfaces/v1.pb.dart'
-    show Arc, SearchArchiveReply;
+    show SearchArchiveReply;
 import 'package:PiliPlus/grpc/space.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/member.dart';
@@ -7,8 +7,7 @@ import 'package:PiliPlus/models/common/member/search_type.dart';
 import 'package:PiliPlus/models/dynamics/result.dart';
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/pages/member_search/controller.dart';
-import 'package:PiliPlus/utils/filter/author_profile.dart';
-import 'package:PiliPlus/utils/filter/filter_engine.dart';
+import 'package:PiliPlus/utils/filter/arc_subject.dart';
 import 'package:PiliPlus/utils/filter/filter_judge.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:fixnum/fixnum.dart' show Int64;
@@ -53,7 +52,7 @@ class MemberSearchChildController extends CommonListController {
               (item) =>
                   !FilterJudge.decide(
                     target: FilterTarget.video,
-                    subject: _archiveSubject(item),
+                    subject: arcSubject(item),
                     videoContext: VideoContext.search,
                   ).shouldRemove,
             )
@@ -67,23 +66,6 @@ class MemberSearchChildController extends CommonListController {
         controller.counts[searchType.index] = data.total ?? 0;
         return data.items;
     }
-  }
-
-  FilterSubject _archiveSubject(Arc item) {
-    final archive = item.archive;
-    final uid = archive.author.mid.toInt();
-    final profile = AuthorProfileCache.of(uid);
-    if (profile == null) AuthorProfileCache.ensure([uid]);
-    return FilterSubject(
-      uid: uid,
-      nickname: archive.author.name,
-      videoId: archive.aid.toInt(),
-      videoTitle: archive.title,
-      level: profile?.level,
-      officialType: profile?.officialType,
-      vipType: profile?.vipType,
-      vipStatus: profile?.vipStatus,
-    );
   }
 
   @override

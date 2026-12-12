@@ -32,6 +32,10 @@ class VideoPopupMenu extends StatelessWidget {
   final VoidCallback? onRemove;
   final VideoContext videoContext;
 
+  /// 卡片自己拿不到作者时由调用方补进来（UP 空间投稿卡的 `owner.mid` 是 0）。
+  /// 只影响「隐藏此人 / 仅隐藏本条」；有值时优先于 `videoItem.owner.mid`。
+  final int? ownerMid;
+
   const VideoPopupMenu({
     super.key,
     required this.iconSize,
@@ -39,6 +43,7 @@ class VideoPopupMenu extends StatelessWidget {
     this.onRemove,
     this.menuItemHeight = 45,
     this.videoContext = VideoContext.other,
+    this.ownerMid,
   });
 
   int? get _itemId {
@@ -53,7 +58,7 @@ class VideoPopupMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     void hideUser({required bool custom}) {
-      final mid = videoItem.owner.mid;
+      final mid = ownerMid ?? videoItem.owner.mid;
       if (mid == null || mid <= 0) {
         SmartDialog.showToast('该条目没有有效作者 UID，无法按用户隐藏');
         return;
@@ -320,7 +325,7 @@ class VideoPopupMenu extends StatelessWidget {
                       context,
                       itemId: _itemId!,
                       target: FilterTarget.video,
-                      uid: videoItem.owner.mid,
+                      uid: ownerMid ?? videoItem.owner.mid,
                       videoContext: videoContext,
                     ),
                   ),

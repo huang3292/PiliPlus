@@ -229,6 +229,9 @@ class _MemberVideoState extends State<MemberVideo>
                       return VideoCardHMemberVideo(
                         videoItem: response[index],
                         fromViewAid: _controller.fromViewAid,
+                        // 投稿卡里的 owner.mid 是 0，作者信息只能由空间页补。
+                        ownerMid: _controller.mid,
+                        ownerName: _controller.username,
                       );
                     },
                     itemCount: response.length,

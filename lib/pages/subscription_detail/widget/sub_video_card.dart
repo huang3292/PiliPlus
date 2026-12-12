@@ -1,5 +1,6 @@
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
+import 'package:PiliPlus/common/widgets/hidden_overlay.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/common/widgets/stat/stat.dart';
@@ -9,6 +10,10 @@ import 'package:PiliPlus/models/common/stat_type.dart';
 import 'package:PiliPlus/models_new/sub/sub_detail/media.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/duration_utils.dart';
+import 'package:PiliPlus/utils/filter/filter_engine.dart';
+import 'package:PiliPlus/utils/filter/filter_judge.dart';
+import 'package:PiliPlus/utils/filter/filter_rule.dart';
+import 'package:PiliPlus/utils/filter/filter_store.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -26,6 +31,40 @@ class SubVideoCardH extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: FilterStore.revision,
+      builder: (context, _, _) {
+        // 订阅详情接口不返回作者，只能按标题 / 视频 id 判定；
+        // 这里不传 uid，作者类规则对这条天然不生效，也不会误藏。
+        final decision = FilterJudge.decide(
+          target: FilterTarget.video,
+          subject: FilterSubject(
+            videoId: videoItem.id,
+            videoTitle: videoItem.title,
+          ),
+          videoContext: VideoContext.subscription,
+        );
+        if (decision.shouldRemove) return const SizedBox.shrink();
+        if (!decision.isHidden) return card(context);
+        final key = ValueKey('sub-${videoItem.id ?? videoItem.bvid}');
+        return decision.action == FilterAction.collapse
+            ? HiddenCollapse(
+                key: key,
+                label: '已隐藏视频',
+                decision: decision,
+                child: card(context),
+              )
+            : HiddenOverlay(
+                key: key,
+                label: '已隐藏视频',
+                decision: decision,
+                child: card(context),
+              );
+      },
+    );
+  }
+
+  Widget card(BuildContext context) {
     void onLongPress() => imageSaveDialog(
       title: videoItem.title,
       cover: videoItem.cover,
