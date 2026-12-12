@@ -4,6 +4,7 @@
 library;
 
 import 'package:PiliPlus/utils/filter/filter_debug.dart';
+import 'package:PiliPlus/utils/filter/filter_log.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
 
 class FilterSubject {
@@ -158,6 +159,12 @@ class FilterEngine {
   }
 
   /// 优先级：手动例外 → 明确隐藏 → B 站黑名单 → 手动规则 → 迁移来的旧关键词。
+  ///
+  /// [silent] 只给 [decideAny] 用：多主体要合成一条日志，
+  /// 每个主体再各打一遍就重复了。
+  ///
+  /// [traceOut] 同样是给 [decideAny] 用的：它要先把落选原因收集起来，
+  /// 等汇总时再打，所以不能在自己的方法体里新建。
   FilterDecision decide({
     required FilterTarget target,
     required FilterSubject subject,
@@ -166,12 +173,37 @@ class FilterEngine {
     int? accountMid,
     VideoContext videoContext = VideoContext.other,
     DynamicContext dynamicContext = DynamicContext.main,
+    bool silent = false,
+    List<String>? traceOut,
   }) {
+    // 只有真要打日志才建 trace：列表滚动时省掉这些字符串拼接，
+    // 判定本身不因为加了日志变慢。
+    final trace =
+        traceOut ??
+        (!silent && FilterLog.enabled && FilterLog.verbose
+            ? <String>[]
+            : null);
+
+    FilterDecision emit(FilterDecision decision) {
+      if (!silent && FilterLog.enabled) {
+        _logDecision(
+          target: target,
+          subject: subject,
+          decision: decision,
+          trace: trace,
+          videoContext: videoContext,
+          dynamicContext: dynamicContext,
+        );
+      }
+      return decision;
+    }
+
     for (final exempt in _config.exempts) {
       if (exempt.uid == subject.uid &&
           subject.uid != null &&
           exempt.matchesAccount(accountMid)) {
-        return const FilterDecision.pass();
+        trace?.add('uid=${exempt.uid} 在豁免（白名单）里，直接放行');
+        return emit(const FilterDecision.pass());
       }
     }
 
@@ -182,8 +214,9 @@ class FilterEngine {
       accountMid: accountMid,
       videoContext: videoContext,
       dynamicContext: dynamicContext,
+      trace: trace,
     );
-    if (explicit != null) return explicit;
+    if (explicit != null) return emit(explicit);
 
     final localHit = blacklisted && _config.localHits(target);
     final officialHit =
@@ -192,13 +225,18 @@ class FilterEngine {
         subject.uid != null &&
         _config.officialBlacklist.any((entry) => entry.uid == subject.uid);
     if (localHit || officialHit) {
-      return FilterDecision.hidden(
-        action: _config.actionFor(target),
-        source: FilterSource.official,
-        reason: localHit
-            ? '在应用本地黑名单里'
-            : '在 B 站黑名单里',
-        snippet: subject.uid?.toString(),
+      trace?.add(
+        'uid 在${localHit ? '应用本地黑名单' : ''}'
+        '${localHit && officialHit ? ' + ' : ''}'
+        '${officialHit ? 'B 站黑名单' : ''}里，且该范围勾了跟随黑名单',
+      );
+      return emit(
+        FilterDecision.hidden(
+          action: _config.actionFor(target),
+          source: FilterSource.official,
+          reason: localHit ? '在应用本地黑名单里' : '在 B 站黑名单里',
+          snippet: subject.uid?.toString(),
+        ),
       );
     }
 
@@ -210,8 +248,9 @@ class FilterEngine {
       accountMid: accountMid,
       videoContext: videoContext,
       dynamicContext: dynamicContext,
+      trace: trace,
     );
-    if (general != null) return general;
+    if (general != null) return emit(general);
 
     final legacy = _firstHit(
       target,
@@ -221,9 +260,16 @@ class FilterEngine {
       accountMid: accountMid,
       videoContext: videoContext,
       dynamicContext: dynamicContext,
+      trace: trace,
     );
-    if (legacy != null) return legacy;
-    return const FilterDecision.pass();
+    if (legacy != null) return emit(legacy);
+    if (trace != null && trace.isEmpty) {
+      final applicable = _config.rules
+          .where((rule) => rule.enabled && rule.targets.contains(target))
+          .length;
+      trace.add('该范围启用的规则有 $applicable 条，没有一条命中');
+    }
+    return emit(const FilterDecision.pass());
   }
 
   /// 转发动态同时评估转发者和原作者；例外只豁免对应 UID。
@@ -245,8 +291,15 @@ class FilterEngine {
 
     FilterDebug.recordJudged();
 
+    final list = subjects.toList(growable: false);
+    final decisions = <FilterDecision>[];
+    // 每个主体一份落选原因，最后按主体拼进同一条日志。
+    final traces = FilterLog.enabled && FilterLog.verbose
+        ? List.generate(list.length, (_) => <String>[])
+        : const <List<String>>[];
     FilterDecision? best;
-    for (final subject in subjects) {
+    for (var index = 0; index < list.length; index++) {
+      final subject = list[index];
       final decision = decide(
         target: target,
         subject: subject,
@@ -255,7 +308,12 @@ class FilterEngine {
         accountMid: accountMid,
         videoContext: videoContext,
         dynamicContext: dynamicContext,
+        // 多主体要合成一条日志，单个主体的日志也由本方法的汇总统一打，
+        // 否则同一张卡会出两行一模一样的判定。
+        silent: true,
+        traceOut: index < traces.length ? traces[index] : null,
       );
+      decisions.add(decision);
       if (!decision.isHidden) continue;
       if (best == null) {
         best = decision;
@@ -274,7 +332,7 @@ class FilterEngine {
       }
     }
     if (best != null) {
-      final first = subjects.isEmpty ? null : subjects.first;
+      final first = list.isEmpty ? null : list.first;
       FilterDebug.recordHidden(
         FilterDebugHit(
           target: target.name,
@@ -286,7 +344,133 @@ class FilterEngine {
         ),
       );
     }
+    if (FilterLog.enabled) {
+      _logAny(
+        target: target,
+        subjects: list,
+        decisions: decisions,
+        traces: traces,
+        best: best,
+        videoContext: videoContext,
+        dynamicContext: dynamicContext,
+      );
+    }
     return best ?? const FilterDecision.pass();
+  }
+
+  /// 判定日志：一条一行，标题截断，带规则号、来源和片段。
+  ///
+  /// 格式固定成 `范围/场景 · 主体 → 结论 ｜ 依据`，方便在控制台按
+  /// `🛡 判定` 过滤后从上往下扫。
+  void _logDecision({
+    required FilterTarget target,
+    required FilterSubject subject,
+    required FilterDecision decision,
+    required List<String>? trace,
+    required VideoContext videoContext,
+    required DynamicContext dynamicContext,
+  }) {
+    final buffer = StringBuffer()
+      ..write('${target.label}/')
+      ..write(_contextLabel(target, videoContext, dynamicContext))
+      ..write(' · ')
+      ..write(_describe(subject, target))
+      ..write(' → ')
+      ..write(_verdict(decision));
+    if (decision.isHidden) {
+      buffer.write(' ｜来源 ${decision.source?.label ?? '未知'}');
+      if (decision.snippet != null) {
+        buffer.write(' ｜片段「${FilterLog.clip(decision.snippet, 24)}」');
+      }
+    }
+    if (trace != null && trace.isNotEmpty) {
+      buffer.write(' ｜${trace.join('；')}');
+    }
+    FilterLog.judge(buffer.toString());
+  }
+
+  /// 转发动态会把转发者和原作者一起判，这种情况合成一行，
+  /// 让人一眼看出是「谁」触发的。
+  void _logAny({
+    required FilterTarget target,
+    required List<FilterSubject> subjects,
+    required List<FilterDecision> decisions,
+    required List<List<String>> traces,
+    required FilterDecision? best,
+    required VideoContext videoContext,
+    required DynamicContext dynamicContext,
+  }) {
+    if (subjects.length == 1) {
+      _logDecision(
+        target: target,
+        subject: subjects.first,
+        decision: best ?? const FilterDecision.pass(),
+        trace: traces.isEmpty ? null : traces.first,
+        videoContext: videoContext,
+        dynamicContext: dynamicContext,
+      );
+      return;
+    }
+    final buffer = StringBuffer()
+      ..write('${target.label}/')
+      ..write(_contextLabel(target, videoContext, dynamicContext))
+      ..write(' · ${subjects.length} 个主体');
+    for (var i = 0; i < subjects.length; i++) {
+      final decision = i < decisions.length
+          ? decisions[i]
+          : const FilterDecision.pass();
+      buffer
+        ..write(' ；')
+        ..write(_describe(subjects[i], target))
+        ..write(' → ')
+        ..write(_verdict(decision));
+      if (i < traces.length && traces[i].isNotEmpty) {
+        buffer.write('（${traces[i].join('；')}）');
+      }
+    }
+    buffer.write(' ⇒ 最终 ${best == null ? '放行' : _verdict(best)}');
+    FilterLog.judge(buffer.toString());
+  }
+
+  String _verdict(FilterDecision decision) {
+    if (!decision.isHidden) return '放行';
+    final rule = decision.rule;
+    return '${decision.action!.label}'
+        '${rule == null ? '' : ' 规则#${rule.id}'}'
+        '（${decision.reason}）';
+  }
+
+  String _contextLabel(
+    FilterTarget target,
+    VideoContext videoContext,
+    DynamicContext dynamicContext,
+  ) => switch (target) {
+    FilterTarget.video || FilterTarget.search => videoContext.label,
+    FilterTarget.dyn => dynamicContext.label,
+    _ => '全局',
+  };
+
+  /// 一行里放得下的主体摘要：只有判定真的要用到的字段才写，
+  /// 免得日志被无关信息撑长。
+  String _describe(FilterSubject subject, FilterTarget target) {
+    final parts = <String>['uid=${subject.uid ?? '-'}'];
+    if (subject.nickname != null) {
+      parts.add('nick=${FilterLog.clip(subject.nickname, 16)}');
+    }
+    final id = subject.itemIdFor(target);
+    if (id != null && id > 0) parts.add('id=$id');
+    final text = switch (target) {
+      FilterTarget.video || FilterTarget.search => subject.videoTitle,
+      FilterTarget.reply => subject.replyContent,
+      FilterTarget.dyn => subject.dynTitle ?? subject.dynText,
+      FilterTarget.danmaku => null,
+    };
+    if (text != null) parts.add('「${FilterLog.clip(text, 36)}」');
+    if (subject.level != null) parts.add('lv=${subject.level}');
+    if (subject.vipType != null || subject.vipStatus != null) {
+      parts.add('vip=${subject.vipType ?? '-'}/${subject.vipStatus ?? '-'}');
+    }
+    return parts.join(' ');
   }
 
   FilterDecision? _firstHit(
@@ -297,6 +481,7 @@ class FilterEngine {
     required int? accountMid,
     required VideoContext videoContext,
     required DynamicContext dynamicContext,
+    List<String>? trace,
   }) {
     FilterDecision? best;
     for (final rule in _config.rules) {
@@ -310,13 +495,14 @@ class FilterEngine {
         videoContext: videoContext,
         dynamicContext: dynamicContext,
       )) {
-        if (FilterDebug.enabled) {
-          _recordMissingIfAny(
+        if (FilterDebug.enabled || trace != null) {
+          _recordMiss(
             rule,
             subject,
             target,
             videoContext: videoContext,
             dynamicContext: dynamicContext,
+            trace: trace,
           );
         }
         continue;
@@ -340,22 +526,36 @@ class FilterEngine {
     return best;
   }
 
-  /// 规则没命中时判断「是不是因为字段取不到」，供诊断统计使用。
-  void _recordMissingIfAny(
+  /// 规则没命中时给出原因：场景不符、缺字段，还是条件本身不成立。
+  ///
+  /// 一次计算同时服务两处：[trace] 进控制台日志，[FilterDebug] 进诊断页统计。
+  /// 只在真要用的时候被调用，静止时不产生任何开销。
+  void _recordMiss(
     FilterRule rule,
     FilterSubject subject,
     FilterTarget target, {
     required VideoContext videoContext,
     required DynamicContext dynamicContext,
+    List<String>? trace,
   }) {
     if (target == FilterTarget.video &&
         rule.videoContexts != null &&
         !rule.videoContexts!.contains(videoContext)) {
+      trace?.add(
+        '规则#${rule.id} 只在 '
+        '${rule.videoContexts!.map((e) => e.label).join('/')} 生效，'
+        '当前是 ${videoContext.label}',
+      );
       return;
     }
     if (target == FilterTarget.dyn &&
         rule.dynamicContexts != null &&
         !rule.dynamicContexts!.contains(dynamicContext)) {
+      trace?.add(
+        '规则#${rule.id} 只在 '
+        '${rule.dynamicContexts!.map((e) => e.label).join('/')} 生效，'
+        '当前是 ${dynamicContext.label}',
+      );
       return;
     }
     FilterField? blocked;
@@ -364,9 +564,18 @@ class FilterEngine {
         blocked = condition.field;
         continue;
       }
-      if (!_conditionHits(condition, subject, target)) return;
+      if (!_conditionHits(condition, subject, target)) {
+        trace?.add(
+          '规则#${rule.id}「${condition.field.label}'
+          '${condition.op.label}'
+          '${FilterLog.clip(condition.values.join('/'), 20)}」不成立',
+        );
+        return;
+      }
     }
     if (blocked == null) return;
+    trace?.add('规则#${rule.id} 缺「${blocked.label}」，按放行处理');
+    if (!FilterDebug.enabled) return;
     FilterDebug.recordMissing(
       blocked,
       FilterDebugHit(

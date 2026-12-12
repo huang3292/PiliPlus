@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/filter/author_profile.dart';
 import 'package:PiliPlus/utils/filter/filter_engine.dart';
+import 'package:PiliPlus/utils/filter/filter_log.dart';
 import 'package:PiliPlus/utils/filter/filter_marks.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/filter/filter_store.dart';
@@ -46,6 +47,12 @@ abstract final class FilterJudge {
     final list = subjects.toList(growable: false);
     if (!FilterStore.engine.hasActiveRules &&
         !list.any((subject) => blacklisted(subject.uid))) {
+      // 整条链路被跳过。这里必须留一句话，否则没有日志会被误判成
+      // 「过滤没接上」，而不是「确实没有规则需要跑」。
+      FilterLog.detail(
+        '跳过',
+        '${target.label} 没有启用规则、也不在任何名单里，未进入判定',
+      );
       return const FilterDecision.pass();
     }
     return FilterStore.engine.decideAny(

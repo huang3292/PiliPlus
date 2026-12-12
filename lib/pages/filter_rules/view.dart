@@ -9,6 +9,7 @@ import 'package:PiliPlus/pages/filter_rules/rule_editor.dart';
 import 'package:PiliPlus/pages/filter_rules/whitelist_import.dart';
 import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
 import 'package:PiliPlus/utils/filter/filter_debug.dart';
+import 'package:PiliPlus/utils/filter/filter_log.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/filter/filter_store.dart';
 import 'package:PiliPlus/utils/utils.dart';
@@ -416,6 +417,21 @@ class _FilterRulesPageState extends State<FilterRulesPage>
                     onChanged: (value) {
                       FilterDebug.enabled = value;
                       if (!value) FilterDebug.reset();
+                      modalSetState(() {});
+                    },
+                  ),
+                  SwitchListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    value: FilterLog.enabled,
+                    title: const Text('输出运行日志'),
+                    subtitle: const Text(
+                      '每次判定往控制台打一行：命中了哪条规则、没命中是因为什么。仅 debug 包可见',
+                    ),
+                    onChanged: (value) {
+                      FilterLog.enabled = value;
+                      FilterLog.verbose = value;
+                      FilterLog.resetBudget();
                       modalSetState(() {});
                     },
                   ),

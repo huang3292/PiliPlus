@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/filter/filter_engine.dart';
+import 'package:PiliPlus/utils/filter/filter_log.dart';
 import 'package:PiliPlus/utils/filter/filter_marks.dart';
 import 'package:PiliPlus/utils/filter/filter_migration.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
@@ -84,6 +85,7 @@ abstract final class FilterStore {
       );
     }
     _refresh();
+    _logConfig('启动加载');
   }
 
   static Future<bool> _loadDefaults() async {
@@ -128,6 +130,26 @@ abstract final class FilterStore {
     await GStorage.setting.put(SettingBoxKey.filterRules, jsonEncode(config));
     _config = config;
     _refresh();
+    _logConfig('保存');
+  }
+
+  /// 规则库变化后打一条摘要。回答的是「我明明改了规则，怎么没生效」——
+  /// 先看这行里的条数和启用数对不对，能区分「没读进来」和「读进来但没命中」。
+  static void _logConfig(String scene) {
+    if (!FilterLog.enabled) return;
+    final enabled = _config.rules.where((rule) => rule.enabled).length;
+    final actions = [
+      FilterTarget.video,
+      FilterTarget.dyn,
+      FilterTarget.reply,
+    ].map((target) => '${target.label}=${_config.actionFor(target).label}');
+    FilterLog.event(
+      '规则',
+      '$scene：共 ${_config.rules.length} 条，启用 $enabled 条；'
+          '${actions.join('，')}；'
+          'B 站名单跟随 ${_config.officialTargets.length} 个范围，'
+          '本地名单 ${_config.localTargets.length} 个范围',
+    );
   }
 
   static void _refresh() {
@@ -435,6 +457,15 @@ abstract final class FilterStore {
       // 只为了以后看得懂这条规则是谁，匹配仍然只认 UID。
       await _rememberName(uid, name);
     }
+    FilterLog.event(
+      '操作',
+      '${created ? '新建' : changed ? '更新' : '没变化，规则已是最新'}'
+          '隐藏此人 规则#${post.id}：uid=$uid'
+          '${name.isEmpty ? '' : '（$name）'}，'
+          '范围 ${targets.map((target) => target.label).join('/')}，'
+          '${videoContexts == null ? '视频场景不限' : '视频场景 ${videoContexts.map((e) => e.label).join('/')}'}，'
+          '动作 ${action?.label ?? '按各范围默认'}',
+    );
     return HideTransaction(
       previous: previous,
       post: post,
@@ -478,6 +509,12 @@ abstract final class FilterStore {
       dynamicContexts: dynamicContexts,
     );
     await save(_config.copyWith(rules: [..._config.rules, post]));
+    FilterLog.event(
+      '操作',
+      '新建「仅隐藏本条」规则#${post.id}：'
+          '${target.label} id=$itemId'
+          '${uid == null || uid <= 0 ? '，不绑 UID' : '，uid=$uid'}',
+    );
     return HideTransaction(
       previous: null,
       post: post,

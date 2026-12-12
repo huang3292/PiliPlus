@@ -6,6 +6,7 @@
 library;
 
 import 'package:PiliPlus/http/member.dart';
+import 'package:PiliPlus/utils/filter/filter_log.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/filter/filter_store.dart';
 import 'package:flutter/foundation.dart';
@@ -65,8 +66,13 @@ abstract final class AuthorProfileCache {
 
   /// 把缺资料的 mid 排队。可以随时调用，重复调用不会重复请求。
   static void ensure(Iterable<int?> uids) {
-    if (!needed) return;
-    var queued = false;
+    if (!needed) {
+      // 没有规则用这些字段时一条请求都不发，日志里说明一下，
+      // 免得看到「等级条件不生效」以为是接口问题。
+      FilterLog.detail('资料', '当前规则没用到等级/认证/会员字段，不发名片请求');
+      return;
+    }
+    var queued = 0;
     for (final uid in uids) {
       if (uid == null || uid <= 0) continue;
       if (_profiles.containsKey(uid) ||
@@ -76,9 +82,12 @@ abstract final class AuthorProfileCache {
       }
       _pending.add(uid);
       _queue.add(uid);
-      queued = true;
+      queued++;
     }
-    if (queued) _pump();
+    if (queued > 0) {
+      FilterLog.event('资料', '规则要用等级/会员字段，排队补查 $queued 个作者名片');
+      _pump();
+    }
   }
 
   static void _pump() {
@@ -108,6 +117,12 @@ abstract final class AuthorProfileCache {
         vipType: card.vip?.type,
         vipStatus: card.vip?.status,
       );
+      FilterLog.event(
+        '资料',
+        'uid=$uid 名片到达 lv=${card.level ?? '-'} '
+            '认证=${card.official?.type ?? '-'} '
+            '会员=${card.vip?.type ?? '-'}/${card.vip?.status ?? '-'}',
+      );
       _scheduleBump();
     } on Object {
       _gaveUp(uid);
@@ -117,7 +132,16 @@ abstract final class AuthorProfileCache {
   static void _gaveUp(int uid) {
     final attempts = (_attempts[uid] ?? 0) + 1;
     _attempts[uid] = attempts;
-    if (attempts >= 2) _missing.add(uid);
+    if (attempts >= 2) {
+      _missing.add(uid);
+      FilterLog.event(
+        '资料',
+        'uid=$uid 连续 $attempts 次没取到名片，标记为查不到；'
+            '依赖等级/会员的规则对它会一直按放行处理',
+      );
+    } else {
+      FilterLog.event('资料', 'uid=$uid 取名片失败（第 $attempts 次），下次还会再试');
+    }
   }
 
   /// 一页通常有十几个作者，合并成一次刷新，避免逐条重建列表。

@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/filter/filter_log.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
 
 enum BlacklistSyncDirection {
@@ -158,11 +159,17 @@ Future<BlacklistSyncResult> runBlacklistSync({
   bool stopped() => isCancelled?.call() ?? false;
 
   report();
+  FilterLog.event(
+    '同步',
+    '开始：B 站→本地 ${local.length} 条，本地→B 站 ${remote.length} 条',
+  );
   if (local.isNotEmpty && !stopped()) {
     try {
       await applyRemote(local);
       addedToLocal.addAll(local);
+      FilterLog.event('同步', 'B 站→本地 写入 ${local.length} 条');
     } on Object catch (error) {
+      FilterLog.event('同步', 'B 站→本地 整批失败：$error');
       failures.addAll(
         local.map(
           (entry) => BlacklistSyncFailure(
@@ -191,6 +198,9 @@ Future<BlacklistSyncResult> runBlacklistSync({
     if (message == null) {
       pushedToB.add(entry);
     } else {
+      // 单条失败最常见的原因是对方关了自己可见的黑名单 / 已注销，
+      // 逐条打出来才知道卡在谁身上。
+      FilterLog.detail('同步', 'uid=${entry.uid} 推送失败：$message');
       failures.add(
         BlacklistSyncFailure(
           entry: entry,
@@ -205,6 +215,11 @@ Future<BlacklistSyncResult> runBlacklistSync({
   }
 
   if (!cancelled && stopped()) cancelled = true;
+  FilterLog.event(
+    '同步',
+    '结束：写入本地 ${addedToLocal.length} 条，推送到 B 站 ${pushedToB.length} 条，'
+        '失败 ${failures.length} 条${cancelled ? '，中途取消' : ''}',
+  );
   return BlacklistSyncResult(
     addedToLocal: List.unmodifiable(addedToLocal),
     pushedToB: List.unmodifiable(pushedToB),
