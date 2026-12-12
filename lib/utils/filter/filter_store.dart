@@ -250,6 +250,21 @@ abstract final class FilterStore {
     }
     config = legacy.config;
     changed = changed || legacy.changed;
+
+    // 旧版那几个评论开关（带货 / 只含 @ / @ 数量）同样自动转成规则。
+    // 开关值在 Hive 里可能是 bool 或 int，这里统一成字符串再交给迁移逻辑。
+    final legacyToggles = <String, String>{
+      for (final key in FilterMigration.legacyToggleKeys)
+        key: switch (GStorage.setting.get(key)) {
+          final bool value => value ? '1' : '0',
+          final int value => '$value',
+          final String value => value,
+          _ => '',
+        },
+    };
+    final toggles = FilterMigration.mergeLegacyToggles(config, legacyToggles);
+    config = toggles.config;
+    changed = changed || toggles.changed;
     if (!persistAllowed) {
       config = config.copyWith(
         warnings: [

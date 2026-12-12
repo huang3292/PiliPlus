@@ -284,6 +284,9 @@
 - v1 里带「昵称例外」的放行条目不再支持，需要重新按 UID 添加。
 - 四个旧关键词 key 会在首次启动时先备份到 `filterRulesLegacyBackup`，再安全拆分顶层 `|`：评论→`replyContent`、推荐标题→`videoTitle`、分区→`videoZone`、动态→`dynText + dynOrigText`。括号、字符类和转义竖线不会误拆；空分支保留为“匹配任意内容”，普通文字迁成“包含”，正则片段迁成“正则匹配”。迁移后按字段/操作符/值/范围/动作去重，四个旧设置入口撤掉，旧 key 仍保留供降级。
 - 迁移快照写在 `legacySnapshot`。如果降级后又改过旧关键词，下次启动只合并新增片段并提示，不偷偷删除用户后来编辑过的规则。
+- 旧版三个「评论去噪」开关也会自动迁移：`antiGoodsReply`（屏蔽带货评论）→ `replyContent` 包含 `https://gaoneng.bilibili.com/tetris`；`blockAtOnlyReply`（只含 @ 的评论）→ 正则 `^\s*(?:回复\s*@某人\s*[:：]\s*)?(?:@某人\s*)+\s*$`；`blockReplyAtCount`（@ 数量）→ 正则 `(?:@[^\s@:：]+\s*){N,}`。三条都按「完全隐藏」落地，和旧开关一样是直接不显示，不会变成折叠条。原开关保留未动、不写回 false，想回退直接关掉规则即可。
+- 旧版「推荐筛选」（时长 / 播放量 / 点赞率阈值）不迁移：它的语义是「这条不进列表」，不是「显示占位」，继续按原设置生效，和本地隐藏互不影响。旧版「屏蔽复制简介评论」也保持独立开关，因为它要拿当前视频简介和评论逐字比较，规则引擎没有这个字段，硬转成正则会把无关评论一起藏掉。
+- 首页推荐的 App 接口只返回 `up_id` / `up_name`，没有等级、认证、大会员字段，所以等级类规则不能只看列表数据：规则真用到这些条件时，才对相关 UP 按 mid 调一次名片接口（并发 4、按 UID 缓存、失败不重试），不用这些条件时一个额外请求都不发。
 - 配置里另存 `officialBlacklist` 和 `officialAccountMid`：镜像按账号隔离，切换账号后不应用旧账号名单；打开黑名单页会按当前账号刷新。「本地隐藏」页提供名单同步：B→本地只增不删，本地→B 只推送明确的 UID 隐藏规则，双向按顺序执行；推送前会预览并二次确认 B 站拉黑为全局。本地白名单优先，冲突不会自动推送到 B 站，也不会自动解除任何拉黑。
 
 ### 目前的边界
@@ -305,6 +308,19 @@
 - 「关注数/粉丝数」条件、关注/粉丝自动豁免仍未实现；B 站没有可确认的全局用户白名单接口，本地白名单使用按账号隔离的例外名单。
 
 <br/>
+
+## 构建与调试
+
+只想装到手机上验证功能时，用 `.github/workflows/build_debug.yml`：在 Actions 里选
+「Build Debug APK」→ Run workflow，产物 `PiliPlus_debug_<sha>.apk` 在 Artifacts 里。
+包名带 `.debug` 后缀，可以和正式版共存；不签名、不拆 ABI，装完直接能跑。
+
+debug 包的控制台才有 `🛡 判定 / 细节 / 事件` 这类过滤日志（`adb logcat | grep 🛡`），
+正式包不打印——`logger` 在 release 下只留 warning 级，避免线上刷日志。
+
+CI 两个 workflow 都会先跑 `lib/scripts/patch.ps1 android` 给 Flutter SDK 和 material_ui
+打补丁；少了这一步 `flutter analyze` 会报 165 个假错误（`MediaQuery.shortestSideOf` 之类
+只存在于补丁里的 API），构建也会失败。
 
 ## 下载
 
