@@ -80,4 +80,7 @@ jobs:
                     pkg-config libgtk-3-dev libxi-dev libx11-dev
 
             - name: 单元测试
-              run: flutter test --no-pub test/utils/filter
+              # 跑全量而不是只跑 test/utils/filter：test/widgets 里的遮罩/折叠
+              # 布局测试也要在 CI 上过。以前只写死一个目录，加了新目录的测试
+              # 不会被执行，看着绿其实没跑。
+              run: flutter test --no-pub
