@@ -157,11 +157,12 @@ class MemberVideoCtr
   @override
   Future<void> queryData([bool isRefresh = true]) async {
     await super.queryData(isRefresh);
+    if (isLoading || isEnd) return;
+    // 上一页返回空但还没到底时继续往后翻，否则列表会停在空白页。
+    // 注意不能写成 `a && b && state case ...`：case 只能直接跟在 if 后面。
     final state = loadingState.value;
-    if (!isLoading &&
-        !isEnd &&
-        state case Success(:final response)
-          when response == null || response.isEmpty) {
+    if (state case Success(:final response)
+        when response == null || response.isEmpty) {
       await queryData(false);
     }
   }

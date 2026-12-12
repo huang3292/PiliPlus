@@ -228,11 +228,16 @@ int? localUidForSync(FilterRule rule) {
   return uid != null && uid > 0 ? uid : null;
 }
 
-Map<int, String> _normalize(Map<int, String> entries) {
-  final result = <int, String>{};
+/// B 站名单是「UID → 昵称」，统一转成条目对象；调用方后面要用 uid 做集合判断、
+/// 要拿 name 做预览，直接拿字符串会编译不过（历史遗留的空实现）。
+Map<int, BlacklistSyncEntry> _normalize(Map<int, String> entries) {
+  final result = <int, BlacklistSyncEntry>{};
   for (final entry in entries.entries) {
     if (entry.key <= 0) continue;
-    result.putIfAbsent(entry.key, () => entry.value.trim());
+    result.putIfAbsent(
+      entry.key,
+      () => BlacklistSyncEntry(uid: entry.key, name: entry.value.trim()),
+    );
   }
   return result;
 }
