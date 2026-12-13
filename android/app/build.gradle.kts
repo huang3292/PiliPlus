@@ -81,6 +81,12 @@ android {
         debug {
             applicationIdSuffix = ".debug"
         }
+        // profile 包：AOT 编译（性能接近 release），但保留日志输出能力、
+        // 用 debug 签名、包名带 .debug 和正式版共存。用于真机排查过滤问题。
+        create("profile") {
+            isDebuggable = true
+            applicationIdSuffix = ".debug"
+        }
     }
 
     applicationVariants.all {

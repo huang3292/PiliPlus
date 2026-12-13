@@ -426,13 +426,12 @@ class _FilterRulesPageState extends State<FilterRulesPage>
                     value: FilterLog.enabled,
                     title: const Text('输出运行日志'),
                     subtitle: const Text(
-                      '每次判定往控制台打一行：命中了哪条规则、没命中是因为什么。仅 debug 包可见',
+                      '每次判定打一行：命中哪条规则、没命中因为什么。所有包都能开，'
+                      '开关会记到配置文件，10 分钟后自动关',
                     ),
-                    onChanged: (value) {
-                      FilterLog.enabled = value;
-                      FilterLog.verbose = value;
-                      FilterLog.resetBudget();
-                      modalSetState(() {});
+                    onChanged: (value) async {
+                      await FilterLog.setEnabled(value, verbose: value);
+                      if (context.mounted) modalSetState(() {});
                     },
                   ),
                   const SizedBox(height: 8),

@@ -1,0 +1,78 @@
+name: Build Profile APK
+
+# profile 包：Dart AOT 预编译，性能接近 release（老 32 位机上不再 300ms 一帧），
+# 但保留 🛡 过滤日志能力——日志走独立的 filterLogger + 运行时开关，不需要 JIT。
+# 用 debug 签名、包名带 .debug 后缀，可以和正式版共存。
+# 日志默认关闭，出问题在设置页开「输出运行日志」即可，不用重编。
+on:
+    workflow_dispatch:
+
+
+concurrency:
+    group: build-profile-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    android-profile:
+        name: Android Profile APK
+        runs-on: ubuntu-latest
+
+        steps:
+            - name: 代码迁出
+              uses: actions/checkout@v7
+              with:
+                  fetch-depth: 1
+
+            - name: 构建 Java 环境
+              uses: actions/setup-java@v5
+              with:
+                  distribution: "zulu"
+                  java-version: "17"
+                  cache: "gradle"
+                  cache-dependency-path: |
+                      android/*.gradle*
+                      android/**/gradle-wrapper.properties
+
+            - name: 安装 Flutter
+              uses: subosito/flutter-action@v2
+              with:
+                  channel: stable
+                  flutter-version-file: pubspec.yaml
+                  cache: true
+
+            # 项目依赖 SDK 补丁，不打补丁 build 会失败（和 debug workflow 同理）。
+            - name: 给 Flutter SDK 和 material_ui 打补丁
+              shell: pwsh
+              run: lib/scripts/patch.ps1 android
+
+            - name: 静态检查
+              run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
+
+            - name: 编译 profile APK
+              run: flutter build apk --profile --no-pub
+
+            - name: 重命名
+              run: |
+                  mkdir -p artifacts
+                  cp build/app/outputs/flutter-apk/app-profile.apk \
+                     "artifacts/PiliPlus_profile_${GITHUB_SHA::7}.apk"
+                  ls -lh artifacts
+
+            - name: 上传产物
+              uses: actions/upload-artifact@v7
+              with:
+                  name: PiliPlus-profile-apk
+                  path: artifacts/*.apk
+                  if-no-files-found: error
+                  retention-days: 14
+
+            # 测试依赖 cnativeapi 的 native assets 钩子，需要 GTK/X11 头文件。
+            # 放上传之后：环境问题最多让 job 标红，不会把编好的包丢掉。
+            - name: 安装测试依赖（GTK/X11 头文件）
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y --no-install-recommends \
+                    pkg-config libgtk-3-dev libxi-dev libx11-dev
+
+            - name: 单元测试
+              run: flutter test --no-pub
