@@ -44,4 +44,37 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('普通页'), findsOneWidget);
   });
+
+  testWidgets('appBar 只占 preferredSize 高度，body 拿满剩余空间', (tester) async {
+    // 只给上限 maxHeight 时，AppBar 内部组件会撑到整屏，body 被推到屏幕外
+    // 变白屏。这里断言 body 的高度确实大于 0，防止回归。
+    final appBar = AppBar(title: const Text('设置'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SimpleScaffold(
+          appBar: appBar,
+          body: const SizedBox(key: Key('body'), child: Text('body')),
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+    final scaffoldBox =
+        tester.renderObject(find.byType(SimpleScaffold)) as RenderBox;
+    final screenHeight = scaffoldBox.size.height;
+    final appBarBox = tester.renderObject(
+      find.ancestor(
+        of: find.text('设置'),
+        matching: find.byType(AppBar),
+      ),
+    ) as RenderBox;
+    // appBar 高度 = 自身 preferredSize，不能吃掉整屏。
+    expect(appBarBox.size.height, appBar.preferredSize.height);
+    expect(appBarBox.size.height, lessThan(screenHeight));
+    // body 必须还有真实高度，不能被推到屏幕外。
+    final bodyBox =
+        tester.renderObject(find.byKey(const Key('body'))) as RenderBox;
+    expect(bodyBox.size.height, greaterThan(0));
+    expect(bodyBox.size.height, screenHeight - appBar.preferredSize.height);
+  });
 }

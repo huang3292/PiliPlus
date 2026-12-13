@@ -20,11 +20,16 @@ class SimpleScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final appBar = this.appBar;
     return Material(
       color: backgroundColor,
       child: ScaffoldLayout(
         fab: fab,
         appBar: appBar,
+        // 用 AppBar 声明的高度做紧约束，避免它吃掉整屏把 body 推到屏幕外。
+        appBarHeight: appBar is PreferredSizeWidget
+            ? appBar.preferredSize.height
+            : null,
         body: body,
       ),
     );
@@ -39,11 +44,15 @@ class ScaffoldLayout
     super.key,
     this.fab,
     this.appBar,
+    this.appBarHeight,
     required this.body,
   });
 
   final Widget? fab;
   final Widget? appBar;
+
+  /// AppBar 自己声明的高度。有值时按紧约束布局 appBar，防止它撑满整屏。
+  final double? appBarHeight;
   final Widget body;
 
   @override
@@ -60,7 +69,7 @@ class ScaffoldLayout
   SlottedContainerRenderObjectMixin<ScaffoldType, RenderBox> createRenderObject(
     BuildContext context,
   ) {
-    return _RenderScaffoldLayout();
+    return _RenderScaffoldLayout(appBarHeight: appBarHeight);
   }
 }
 
@@ -68,6 +77,11 @@ class _RenderScaffoldLayout extends RenderBox
     with
         SlottedContainerRenderObjectMixin<ScaffoldType, RenderBox>,
         SlottedLayoutMixin {
+  _RenderScaffoldLayout({this.appBarHeight});
+
+  /// 由 SimpleScaffold 从 AppBar.preferredSize 传入。
+  final double? appBarHeight;
+
   RenderBox? get fab => childForSlot(.fab);
   RenderBox? get appBar => childForSlot(.appBar);
   RenderBox get body => childForSlot(.body)!;
@@ -85,25 +99,34 @@ class _RenderScaffoldLayout extends RenderBox
 
     final appBar = this.appBar;
     if (appBar != null) {
-      // 高度上限必须是有限的：material_ui 的 AppBar 在 bottom != null 时会
-      // 包一层 Column + Flexible，若上限是 infinity 会直接抛
-      // "children have non-zero flex but incoming height constraints are
-      // unbounded"，连锁 hasSize 断言让整页变黑屏（本地隐藏页就踩过）。
-      // maxHeight 只作上限，appBar 仍按自身 preferredSize 决定实际高度。
-      final appBarHeight = ChildLayoutHelper.layoutChild(
-        appBar,
-        BoxConstraints(
-          minWidth: constraints.maxWidth,
-          maxWidth: constraints.maxWidth,
-          maxHeight: constraints.maxHeight,
-        ),
-      ).height;
+      // appBar 必须用「紧高度」约束：
+      // - 给 infinity 时，material_ui 的 AppBar 在 bottom != null 下的
+      //   Column + Flexible 会抛 unbounded height，整页黑屏（本地隐藏页踩过）
+      // - 只给上限 maxHeight 也不行：AppBar 内部有撑满可用高度的组件，会吃到
+      //   整屏，body 的偏移 = 全屏高，被推到屏幕外变白屏（设置页踩过）
+      // 所以用 AppBar 自己声明的 preferredSize.height 做紧约束，body 拿剩余空间。
+      final height =
+          appBarHeight ??
+          ChildLayoutHelper.layoutChild(
+            appBar,
+            BoxConstraints.tightFor(width: constraints.maxWidth),
+          ).height;
+      // 有明确高度时再按紧约束摆一次，确保 AppBar 不会撑满整屏。
+      if (appBarHeight != null) {
+        ChildLayoutHelper.layoutChild(
+          appBar,
+          BoxConstraints.tightFor(
+            width: constraints.maxWidth,
+            height: height,
+          ),
+        );
+      }
       setOffset(appBar, .zero);
 
-      bodyOffset = Offset(0, appBarHeight);
+      bodyOffset = Offset(0, height);
       bodyConstraints = BoxConstraints.tightFor(
         width: constraints.maxWidth,
-        height: math.max(constraints.maxHeight - appBarHeight, 0.0),
+        height: math.max(constraints.maxHeight - height, 0.0),
       );
     } else {
       bodyOffset = .zero;
