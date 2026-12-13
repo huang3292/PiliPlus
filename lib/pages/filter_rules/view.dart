@@ -124,53 +124,144 @@ class _FilterRulesPageState extends State<FilterRulesPage>
   }
 
   Widget _ruleList(FilterTarget target, ThemeData theme) {
+    final presets = _controller.presetsFor(target);
     final rules = _controller.rulesFor(target);
     return Column(
       children: [
         _notes(theme),
         _displayRow(target, theme),
         Expanded(
-          child: rules.isEmpty
-              ? _empty('还没有规则，点右下角加一条', theme)
-              : ListView.builder(
-                  padding: const EdgeInsets.only(bottom: 96),
-                  itemCount: rules.length,
-                  itemBuilder: (context, index) {
-                    final rule = rules[index];
-                    return ListTile(
-                      title: Text(
-                        rule.summary,
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                      subtitle: Text(_scopeText(rule, target)),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Switch(
-                            value: rule.enabled,
-                            onChanged: (value) =>
-                                _controller.toggle(rule, value),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.edit_outlined),
-                            onPressed: () => _edit(rule),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.delete_outline),
-                            onPressed: () => showConfirmDialog(
-                              context: context,
-                              title: const Text('确定删除该规则？'),
-                              onConfirm: () => _controller.remove(rule),
-                            ),
-                          ),
-                        ],
-                      ),
-                      onTap: () => _edit(rule),
-                    );
-                  },
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: 96),
+            children: [
+              if (presets.isNotEmpty) ...[
+                _section(
+                  '内置预设',
+                  '作者原来散落在设置页的隐藏开关，已并入这里。只能停用，'
+                      '不需要了也不要删——删不掉正是为了升级后不丢功能',
+                  theme,
                 ),
+                for (final rule in presets) _presetTile(rule, target, theme),
+              ],
+              _section(
+                '我的规则',
+                rules.isEmpty ? '还没有规则，点右下角加一条' : null,
+                theme,
+              ),
+              for (final rule in rules) _ruleTile(rule, target, theme),
+            ],
+          ),
         ),
       ],
+    );
+  }
+
+  Widget _section(String title, String? hint, ThemeData theme) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: theme.textTheme.titleSmall?.copyWith(
+            color: theme.colorScheme.primary,
+          ),
+        ),
+        if (hint != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              hint,
+              style: TextStyle(
+                fontSize: 12,
+                color: theme.colorScheme.outline,
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+
+  /// 预设没有编辑/删除入口：它代表一个固定的判定，只能整体停用。
+  Widget _presetTile(FilterRule rule, FilterTarget target, ThemeData theme) =>
+      ListTile(
+        title: Text(
+          _controller.presetLabel(rule.id),
+          style: theme.textTheme.bodyMedium,
+        ),
+        subtitle: Text(
+          '${rule.summary} · ${_scopeText(rule, target)}',
+          style: const TextStyle(fontSize: 12),
+        ),
+        trailing: Switch(
+          value: rule.enabled,
+          onChanged: (value) async {
+            await _controller.togglePreset(rule, value);
+            SmartDialog.showToast(value ? '已启用' : '已停用');
+          },
+        ),
+        onTap: () => _showPresetInfo(rule, target),
+      );
+
+  Widget _ruleTile(FilterRule rule, FilterTarget target, ThemeData theme) =>
+      ListTile(
+        title: Text(rule.summary, style: theme.textTheme.bodyMedium),
+        subtitle: Text(_scopeText(rule, target)),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Switch(
+              value: rule.enabled,
+              onChanged: (value) => _controller.toggle(rule, value),
+            ),
+            IconButton(
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () => _edit(rule),
+            ),
+            IconButton(
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () => showConfirmDialog(
+                context: context,
+                title: const Text('确定删除该规则？'),
+                onConfirm: () => _controller.remove(rule),
+              ),
+            ),
+          ],
+        ),
+        onTap: () => _edit(rule),
+      );
+
+  /// 阈值预设的条件是固定的（沿用升级前的档位），想用别的档位就自己建一条规则。
+  void _showPresetInfo(FilterRule rule, FilterTarget target) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(_controller.presetLabel(rule.id)),
+        content: Material(
+          type: MaterialType.transparency,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('判定条件：${rule.summary}'),
+              const SizedBox(height: 6),
+              Text('生效位置：${_scopeText(rule, target)}'),
+              const SizedBox(height: 6),
+              const Text(
+                '内置预设是作者原有隐藏开关的直接对应，只能停用不能删除；'
+                '想用别的阈值，可以回列表自己加一条同样的规则。',
+                style: TextStyle(fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('知道了'),
+          ),
+        ],
+      ),
     );
   }
 

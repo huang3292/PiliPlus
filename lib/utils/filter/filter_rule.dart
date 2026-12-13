@@ -88,7 +88,11 @@ enum FilterSource {
   /// 的自相矛盾，遮罩提示也跟着错。
   localBlacklist('应用本地黑名单'),
   official('B 站黑名单'),
-  legacy('旧关键词迁移');
+  legacy('旧关键词迁移'),
+
+  /// 作者原有隐藏项升级成的内置预设。只可禁用、不可删除，
+  /// 开关状态存独立 key，不写进 filterRules。
+  preset('内置预设');
 
   const FilterSource(this.label);
   final String label;
@@ -172,7 +176,31 @@ enum FilterField {
     '有效大会员',
     FilterFieldKind.toggle,
     {FilterTarget.reply, FilterTarget.video, FilterTarget.dyn},
-  );
+  ),
+
+  /// 评论正文是否等于当前视频简介（作者旧设置「屏蔽复制简介评论」）。
+  /// 值由调用方在评论场景带进来，用 equals/notEquals 比对。
+  replyEqualsIntro(
+    '与视频简介相同',
+    FilterFieldKind.toggle,
+    {FilterTarget.reply},
+  ),
+
+  /// 评论是否带货（作者旧设置「屏蔽带货评论」）。
+  ///
+  /// 旧实现看两处：正文里的带货链接前缀，以及 `content.urls` 里结构化的
+  /// goodsCmControl / goodsItemId。后者在正文里可能一个字都没有，只靠文本
+  /// 字段接不住，所以由调用方算好一个布尔值带进来。
+  replyIsGoods('带货评论', FilterFieldKind.toggle, {FilterTarget.reply}),
+
+  /// 动态是否带货（作者旧设置「屏蔽带货动态」，看结构化 additional.type）。
+  dynIsGoods('带货动态', FilterFieldKind.toggle, {FilterTarget.dyn}),
+
+  // 以下三个供视频阈值预设使用。加进规则引擎后，原先「不进列表」的
+  // 质量过滤也能以隐藏规则的形式出现在统一界面里（动作取 remove 保持原行为）。
+  videoLikeRatio('点赞率(%)', FilterFieldKind.number, {FilterTarget.video}),
+  videoView('播放量', FilterFieldKind.number, {FilterTarget.video}),
+  videoDuration('时长(秒)', FilterFieldKind.number, {FilterTarget.video});
 
   const FilterField(this.label, this.kind, this._targets);
 
@@ -181,6 +209,9 @@ enum FilterField {
   final Set<FilterTarget> _targets;
 
   bool availableFor(FilterTarget target) => _targets.contains(target);
+
+  /// 该字段适用的范围，内置预设据此决定规则落在哪些 tab。
+  Set<FilterTarget> get targets => _targets;
 
   /// 条目 ID 只由“仅隐藏本条”创建，普通新建规则里不展示。
   bool get userVisible => this != itemId;
@@ -709,6 +740,10 @@ class FilterConfig {
   /// 四个旧关键词 key 上次迁移时的原文，用来发现降级后又被修改的旧串。
   final Map<String, String> legacySnapshot;
 
+  /// 作者原有隐藏项对应的内置预设规则。单独存，不写进 filterRules：
+  /// 用户规则列表里不落盘，但 UI 合并显示、判定照常参与。
+  final List<FilterRule> presetRules;
+
   static const defaultBlacklistTargets = <FilterTarget>{
     FilterTarget.reply,
     FilterTarget.video,
@@ -726,6 +761,7 @@ class FilterConfig {
     this.localTargets = defaultBlacklistTargets,
     this.warnings = const [],
     this.legacySnapshot = const {},
+    this.presetRules = const [],
   });
 
   static const empty = FilterConfig();
@@ -745,7 +781,11 @@ class FilterConfig {
 
   bool get hasActiveRules =>
       rules.any((rule) => rule.enabled) ||
+      presetRules.any((rule) => rule.enabled) ||
       (officialBlacklist.isNotEmpty && officialTargets.isNotEmpty);
+
+  /// UI 与判定共用的完整规则列表：预设在前，用户规则在后。
+  List<FilterRule> get allRules => [...presetRules, ...rules];
 
   FilterConfig copyWith({
     int? version,
@@ -758,6 +798,7 @@ class FilterConfig {
     Set<FilterTarget>? localTargets,
     List<String>? warnings,
     Map<String, String>? legacySnapshot,
+    List<FilterRule>? presetRules,
   }) => FilterConfig(
     version: version ?? this.version,
     rules: rules ?? this.rules,
@@ -769,6 +810,7 @@ class FilterConfig {
     localTargets: localTargets ?? this.localTargets,
     warnings: warnings ?? this.warnings,
     legacySnapshot: legacySnapshot ?? this.legacySnapshot,
+    presetRules: presetRules ?? this.presetRules,
   );
 
   Map<String, dynamic> toJson() => {

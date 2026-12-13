@@ -45,7 +45,10 @@ class DynamicsDataModel {
     return title ?? '';
   }
 
-  static bool antiGoodsDyn = Pref.antiGoodsDyn;
+  /// 带货动态看结构化字段：`additional.type` 是商品卡时正文里没有任何关键词。
+  static bool _isGoods(DynamicItemModel item) =>
+      item.modules.moduleDynamic?.additional?.type ==
+      'ADDITIONAL_TYPE_GOODS';
 
   /// 动态列表取得到的依据只有作者与正文（含转发的原文），其余字段留空，
   /// 规则不能因为接口没给某个字段就判定命中。
@@ -74,6 +77,7 @@ class DynamicsDataModel {
           officialType: author?.officialVerify?.type,
           vipType: vip?.type,
           vipStatus: vip == null ? null : vip.status,
+          dynIsGoods: _isGoods(item),
         ),
         if (orig != null)
           FilterSubject(
@@ -86,6 +90,7 @@ class DynamicsDataModel {
             officialType: origAuthor?.officialVerify?.type,
             vipType: origVip?.type,
             vipStatus: origVip == null ? null : origVip.status,
+            dynIsGoods: _isGoods(orig),
           ),
       ],
       dynamicContext: dynamicContext,
@@ -103,13 +108,6 @@ class DynamicsDataModel {
       items = <DynamicItemModel>[];
       for (final e in list) {
         DynamicItemModel item = DynamicItemModel.fromJson(e);
-        if (antiGoodsDyn &&
-            (item.orig?.modules.moduleDynamic?.additional?.type ==
-                    'ADDITIONAL_TYPE_GOODS' ||
-                item.modules.moduleDynamic?.additional?.type ==
-                    'ADDITIONAL_TYPE_GOODS')) {
-          continue;
-        }
         final decision = decisionFor(item, dynamicContext: dynamicContext);
         if (decision.isHidden) {
           // 动作是「直接移除」才真的丢掉，其余保留下来由面板按当前规则渲染。

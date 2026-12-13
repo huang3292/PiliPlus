@@ -50,29 +50,6 @@ List<SettingsModel> get recommendSettings => [
       }
     },
   ),
-  getVideoFilterSelectModel(
-    title: '点赞率',
-    suffix: '%',
-    key: SettingBoxKey.minLikeRatioForRecommend,
-    values: [0, 1, 2, 3, 4],
-    onChanged: (value) => RecommendFilter.minLikeRatioForRecommend = value,
-    filterScope: 'Web推荐、热门、分区',
-  ),
-  getVideoFilterSelectModel(
-    title: '视频时长',
-    suffix: 's',
-    key: SettingBoxKey.minDurationForRcmd,
-    values: [0, 30, 60, 90, 120],
-    onChanged: (value) => RecommendFilter.minDurationForRcmd = value,
-    filterScope: '推荐、相关视频',
-  ),
-  getVideoFilterSelectModel(
-    title: '播放量',
-    key: SettingBoxKey.minPlayForRcmd,
-    values: [0, 50, 100, 500, 1000],
-    onChanged: (value) => RecommendFilter.minPlayForRcmd = value,
-    filterScope: '推荐、热门、分区、相关视频',
-  ),
   SwitchModel(
     title: '已关注UP豁免推荐过滤',
     subtitle: '推荐中已关注用户发布的内容不会被过滤',

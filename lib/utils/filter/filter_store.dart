@@ -5,6 +5,7 @@ import 'package:PiliPlus/utils/filter/filter_engine.dart';
 import 'package:PiliPlus/utils/filter/filter_log.dart';
 import 'package:PiliPlus/utils/filter/filter_marks.dart';
 import 'package:PiliPlus/utils/filter/filter_migration.dart';
+import 'package:PiliPlus/utils/filter/filter_presets.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/filter/hide_defaults.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -251,20 +252,18 @@ abstract final class FilterStore {
     config = legacy.config;
     changed = changed || legacy.changed;
 
-    // 旧版那几个评论开关（带货 / 只含 @ / @ 数量）同样自动转成规则。
-    // 开关值在 Hive 里可能是 bool 或 int，这里统一成字符串再交给迁移逻辑。
-    final legacyToggles = <String, String>{
-      for (final key in FilterMigration.legacyToggleKeys)
-        key: switch (GStorage.setting.get(key)) {
-          final bool value => value ? '1' : '0',
-          final int value => '$value',
-          final String value => value,
-          _ => '',
-        },
-    };
-    final toggles = FilterMigration.mergeLegacyToggles(config, legacyToggles);
-    config = toggles.config;
-    changed = changed || toggles.changed;
+    // 旧版三个评论开关现在由内置预设接管，中间版本（把开关补成 legacy 规则）
+    // 留下的副本要清掉，否则同一个判定会在列表里出现两条、其中一条还能删。
+    final cleaned = FilterMigration.dropMigratedToggles(config);
+    if (cleaned.dropped > 0) {
+      FilterLog.event(
+        '预设',
+        '清掉 ${cleaned.dropped} 条旧版评论开关遗留的等价规则，已并入内置预设',
+      );
+    }
+    config = cleaned.config;
+    changed = changed || cleaned.changed;
+
     if (!persistAllowed) {
       config = config.copyWith(
         warnings: [
@@ -278,7 +277,77 @@ abstract final class FilterStore {
         warnings: [...config.warnings, '设置写入失败，本次迁移只在内存生效'],
       );
     }
+    config = await _migratePresets(config);
     return config;
+  }
+
+  /// 作者原有分散隐藏项 → 内置预设。
+  ///
+  /// 只在首次升级时读旧开关决定默认状态，之后完全以用户改过的状态为准，
+  /// 避免每次启动都把用户关掉的预设重新打开。
+  static Map<int, bool> _readPresetStates() {    final raw = GStorage.setting.get(FilterPresets.stateKey);
+    final states = <int, bool>{};
+    if (raw is String && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw) as Map;
+        for (final entry in decoded.entries) {
+          final id = entry.key is int
+              ? entry.key as int
+              : int.tryParse('${entry.key}');
+          if (id != null && entry.value is bool) {
+            states[id] = entry.value as bool;
+          }
+        }
+      } on Object {
+        // 状态读坏就当首次迁移，下面会用旧设置重建。
+      }
+    }
+    return states;
+  }
+
+  static List<FilterRule> _buildPresetRules({
+    required Map<int, bool> states,
+    required bool readLegacy,
+  }) {
+    return [
+      for (final preset in FilterPresets.all)
+        FilterPresets.ruleFor(
+          preset,
+          legacyValue: readLegacy ? GStorage.setting.get(preset.legacyKey) : null,
+          enabled: states[preset.id] ?? false,
+        ),
+    ];
+  }
+
+  static Future<FilterConfig> _migratePresets(FilterConfig config) async {
+    final migrated = GStorage.setting.get(FilterPresets.migratedKey) == true;
+    final states = _readPresetStates();
+
+    if (!migrated) {
+      for (final preset in FilterPresets.all) {
+        final legacy = GStorage.setting.get(preset.legacyKey);
+        states[preset.id] = FilterPresets.wasEnabled(preset, legacy);
+      }
+      await _tryPut(FilterPresets.migratedKey, true);
+      await _tryPut(FilterPresets.stateKey, jsonEncode(states));
+    }
+
+    final rules = _buildPresetRules(states: states, readLegacy: !migrated);
+    FilterLog.event('预设', '内置预设 ${rules.length} 条，启用 '
+        '${rules.where((rule) => rule.enabled).length} 条');
+    return config.copyWith(presetRules: rules);
+  }
+
+  /// 用户切换预设开关。只改状态表，不动 filterRules。
+  static Future<void> setPresetEnabled(int id, bool enabled) async {
+    final states = _readPresetStates();
+    states[id] = enabled;
+    await _tryPut(FilterPresets.stateKey, jsonEncode(states));
+    await _tryPut(FilterPresets.migratedKey, true);
+    _config = _config.copyWith(
+      presetRules: _buildPresetRules(states: states, readLegacy: false),
+    );
+    _refresh();
   }
 
   static Future<bool> _tryPut(String key, Object? value) async {

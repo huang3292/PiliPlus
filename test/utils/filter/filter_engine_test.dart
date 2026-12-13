@@ -1209,4 +1209,142 @@ void main() {
       );
     });
   });
+
+  group('预设用到的字段', () {
+    filterRule(
+      int id,
+      FilterTarget target,
+      FilterCondition condition, {
+      Set<VideoContext>? videoContexts,
+      Set<DynamicContext>? dynamicContexts,
+    }) => rule(
+      target,
+      condition,
+      id: id,
+      action: FilterAction.remove,
+      source: FilterSource.preset,
+      videoContexts: videoContexts,
+      dynamicContexts: dynamicContexts,
+    );
+
+    test('点赞率/播放量/时长按阈值命中，缺字段放行', () {
+      final e = engine([
+        filterRule(
+          1,
+          FilterTarget.video,
+          cond(FilterField.videoLikeRatio, FilterOp.lt, ['2']),
+        ),
+        filterRule(
+          2,
+          FilterTarget.video,
+          cond(FilterField.videoView, FilterOp.lt, ['50']),
+        ),
+        filterRule(
+          3,
+          FilterTarget.video,
+          cond(FilterField.videoDuration, FilterOp.lt, ['30']),
+        ),
+      ]);
+      FilterDecision judge({int? ratio, int? view, int? duration}) => e.decide(
+        target: FilterTarget.video,
+        subject: FilterSubject(
+          uid: 1,
+          videoId: 2,
+          videoLikeRatio: ratio,
+          videoView: view,
+          videoDuration: duration,
+        ),
+        videoContext: VideoContext.recommend,
+      );
+
+      // 1.9% 取整成 1，低于 2% 命中；和作者原来的 like*100 < 阈值*view 等价。
+      expect(judge(ratio: 1, view: 1000, duration: 60).rule?.id, 1);
+      expect(judge(ratio: 2, view: 1000, duration: 60).isHidden, isFalse);
+      expect(judge(ratio: 5, view: 49, duration: 60).rule?.id, 2);
+      expect(judge(ratio: 5, view: 1000, duration: 29).rule?.id, 3);
+      expect(judge(ratio: 5, view: 1000, duration: 30).isHidden, isFalse);
+      // 三个字段都没有（接口没给）时一条都不命中。
+      expect(judge().isHidden, isFalse);
+    });
+
+    test('阈值预设只在指定场景生效，别的列表照常显示', () {
+      final e = engine([
+        filterRule(
+          1,
+          FilterTarget.video,
+          cond(FilterField.videoView, FilterOp.lt, ['50']),
+          videoContexts: const {
+            VideoContext.recommend,
+            VideoContext.hot,
+            VideoContext.related,
+          },
+        ),
+      ]);
+      FilterDecision judge(VideoContext context) => e.decide(
+        target: FilterTarget.video,
+        subject: const FilterSubject(uid: 1, videoId: 2, videoView: 10),
+        videoContext: context,
+      );
+      expect(judge(VideoContext.recommend).isHidden, isTrue);
+      expect(judge(VideoContext.hot).isHidden, isTrue);
+      expect(judge(VideoContext.related).isHidden, isTrue);
+      expect(judge(VideoContext.favorite).isHidden, isFalse);
+      expect(judge(VideoContext.space).isHidden, isFalse);
+    });
+
+    test('带货评论/动态按调用方给的布尔值判定', () {
+      final e = engine([
+        filterRule(
+          1,
+          FilterTarget.reply,
+          cond(FilterField.replyIsGoods, FilterOp.equals, ['1']),
+        ),
+        filterRule(
+          2,
+          FilterTarget.dyn,
+          cond(FilterField.dynIsGoods, FilterOp.equals, ['1']),
+        ),
+      ]);
+      FilterDecision reply(bool? goods) => e.decide(
+        target: FilterTarget.reply,
+        subject: FilterSubject(uid: 1, replyId: 2, replyContent: '看这个', replyIsGoods: goods),
+      );
+      expect(reply(true).rule?.id, 1);
+      expect(reply(false).isHidden, isFalse);
+      // 接口没给这个字段就放行，不能因为默认 false 就当成「不是带货」。
+      expect(reply(null).isHidden, isFalse);
+      expect(
+        e.decide(
+          target: FilterTarget.dyn,
+          subject: const FilterSubject(uid: 1, dynId: 3, dynIsGoods: true),
+        ).rule?.id,
+        2,
+      );
+    });
+
+    test('复制简介：两侧都有内容才比对，缺一侧放行', () {
+      final e = engine([
+        filterRule(
+          1,
+          FilterTarget.reply,
+          cond(FilterField.replyEqualsIntro, FilterOp.equals, ['1']),
+        ),
+      ]);
+      FilterDecision reply(String? message, String? intro) => e.decide(
+        target: FilterTarget.reply,
+        subject: FilterSubject(
+          uid: 1,
+          replyId: 2,
+          replyContent: message,
+          videoIntro: intro,
+        ),
+      );
+      expect(reply('复制的简介', '复制的简介').isHidden, isTrue);
+      expect(reply(' 复制的简介 ', '复制的简介').isHidden, isTrue);
+      expect(reply('自己写的', '复制的简介').isHidden, isFalse);
+      // 简介没拿到（详情页还没回来）时不能把评论全藏了。
+      expect(reply('复制的简介', null).isHidden, isFalse);
+      expect(reply(null, '复制的简介').isHidden, isFalse);
+    });
+  });
 }

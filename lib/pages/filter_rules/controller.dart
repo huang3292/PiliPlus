@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:PiliPlus/pages/filter_rules/conflict.dart';
 import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/filter/filter_presets.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/filter/filter_store.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -20,6 +21,9 @@ const List<FilterTarget> kFilterScopes = [
 /// 所以从评论长按里加的规则也能立刻出现在这里。
 class FilterRulesController extends GetxController {
   final rules = <FilterRule>[].obs;
+
+  /// 内置预设：代码里固定，只可停用，不进 [rules]，也不写进 filterRules。
+  final presets = <FilterRule>[].obs;
   final exempts = <FilterExempt>[].obs;
   final display = <FilterTarget, FilterAction>{}.obs;
   final notes = <String>[].obs;
@@ -40,6 +44,7 @@ class FilterRulesController extends GetxController {
   void _sync() {
     final config = FilterStore.config;
     rules.value = config.rules;
+    presets.value = config.presetRules;
     exempts.value = FilterStore.activeExempts;
     display.value = config.display;
     notes.value = config.warnings;
@@ -48,6 +53,21 @@ class FilterRulesController extends GetxController {
   List<FilterRule> rulesFor(FilterTarget target) => rules
       .where((rule) => rule.targets.contains(target))
       .toList(growable: false);
+
+  List<FilterRule> presetsFor(FilterTarget target) => presets
+      .where((rule) => rule.targets.contains(target))
+      .toList(growable: false);
+
+  /// 预设的显示名。规则摘要是「条件+阈值」，拿来当标题看不出原来是什么开关。
+  String presetLabel(int id) {
+    for (final preset in FilterPresets.all) {
+      if (preset.id == id) return preset.label;
+    }
+    return '内置预设 $id';
+  }
+
+  Future<void> togglePreset(FilterRule rule, bool enabled) =>
+      FilterStore.setPresetEnabled(rule.id, enabled);
 
   FilterAction actionFor(FilterTarget target) =>
       display[target] ?? target.defaultAction;

@@ -1,4 +1,5 @@
 import 'package:PiliPlus/utils/filter/filter_migration.dart';
+import 'package:PiliPlus/utils/filter/filter_presets.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:PiliPlus/utils/filter/legacy_ban_word.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -144,31 +145,53 @@ void main() {
     });
   });
 
-  group('旧评论开关迁移', () {
-    test('三个开关各生成一条直接隐藏的规则', () {
-      final result = FilterMigration.mergeLegacyToggles(FilterConfig.empty, {
-        'antiGoodsReply': '1',
-        'blockAtOnlyReply': '1',
-        'blockReplyAtCount': '3',
-      });
-      expect(result.changed, isTrue);
-      expect(result.config.rules, hasLength(3));
-      for (final rule in result.config.rules) {
+  group('旧评论开关 → 内置预设', () {
+    /// 旧开关值可能是 bool / int / 字符串，统一按「开过没有」判断。
+    FilterRule presetOf(int id, Object? legacy) {
+      final preset = FilterPresets.all.firstWhere((e) => e.id == id);
+      return FilterPresets.ruleFor(
+        preset,
+        legacyValue: legacy,
+        enabled: FilterPresets.wasEnabled(preset, legacy),
+      );
+    }
+
+    test('三个评论预设都是内置来源、动作是完全隐藏', () {
+      for (final id in const [
+        FilterPresetIds.antiGoodsReply,
+        FilterPresetIds.atOnlyReply,
+        FilterPresetIds.atCountReply,
+      ]) {
+        final rule = presetOf(id, true);
         expect(rule.targets.single, FilterTarget.reply);
-        expect(rule.source, FilterSource.legacy);
+        expect(rule.source, FilterSource.preset);
         // 旧开关本来就是「不显示」，不能跟着评论默认的折叠走。
         expect(rule.action, FilterAction.remove);
-        expect(rule.conditions.single.field, FilterField.replyContent);
       }
-      expect(result.config.warnings, isNotEmpty);
+    });
+
+    test('旧开关开着才默认启用，没设置过则默认关', () {
+      expect(presetOf(FilterPresetIds.antiGoodsReply, true).enabled, isTrue);
+      expect(presetOf(FilterPresetIds.antiGoodsReply, false).enabled, isFalse);
+      expect(presetOf(FilterPresetIds.antiGoodsReply, null).enabled, isFalse);
+      // 阈值类：> 0 才算开过。
+      expect(presetOf(FilterPresetIds.playVideo, 50).enabled, isTrue);
+      expect(presetOf(FilterPresetIds.playVideo, 0).enabled, isFalse);
+    });
+
+    test('阈值类预设沿用旧档位，没设置过落到默认档', () {
+      final kept = presetOf(FilterPresetIds.durationVideo, 60);
+      expect(kept.conditions.single.values.single, '60');
+      final fallback = presetOf(FilterPresetIds.durationVideo, 0);
+      expect(fallback.conditions.single.values.single, '30');
     });
 
     test('只含 @ 的正则认得子评论前缀，不误伤正常评论', () {
-      final result = FilterMigration.mergeLegacyToggles(FilterConfig.empty, {
-        'blockAtOnlyReply': '1',
-      });
       final re = RegExp(
-        result.config.rules.single.conditions.single.values.single,
+        presetOf(
+          FilterPresetIds.atOnlyReply,
+          true,
+        ).conditions.single.values.single,
       );
       expect(re.hasMatch('@张三 @李四'), isTrue);
       expect(re.hasMatch('  @张三  '), isTrue);
@@ -178,47 +201,97 @@ void main() {
     });
 
     test('@ 数量按阈值生成，少于阈值不命中', () {
-      final result = FilterMigration.mergeLegacyToggles(FilterConfig.empty, {
-        'blockReplyAtCount': '3',
-      });
       final re = RegExp(
-        result.config.rules.single.conditions.single.values.single,
+        presetOf(
+          FilterPresetIds.atCountReply,
+          3,
+        ).conditions.single.values.single,
       );
       expect(re.hasMatch('@a @b'), isFalse);
       expect(re.hasMatch('@a @b @c'), isTrue);
     });
 
-    test('同一个开关不会重复迁移', () {
-      const values = {'antiGoodsReply': '1'};
-      final first = FilterMigration.mergeLegacyToggles(
-        FilterConfig.empty,
-        values,
+    test('预设不参与序列化，升级不会把它们写进 filterRules', () {
+      final config = FilterConfig(
+        rules: const [],
+        presetRules: [presetOf(FilterPresetIds.antiGoodsReply, true)],
       );
-      final second = FilterMigration.mergeLegacyToggles(first.config, values);
-      expect(second.changed, isFalse);
-      expect(second.config.rules, hasLength(1));
+      expect(config.toJson().containsKey('presetRules'), isFalse);
+      expect(config.allRules, hasLength(1));
+      expect(FilterConfig.fromJson(config.toJson()).presetRules, isEmpty);
+    });
+  });
+
+  group('清掉中间版本留下的开关规则', () {
+    FilterRule legacyReply(int id, FilterCondition condition) => FilterRule(
+      id: id,
+      targets: const {FilterTarget.reply},
+      source: FilterSource.legacy,
+      action: FilterAction.remove,
+      conditions: [condition],
+    );
+
+    test('只删 legacy 来源、条件与旧逻辑逐字一致的那几条', () {
+      final config = FilterConfig(
+        rules: [
+          legacyReply(
+            1,
+            const FilterCondition(
+              field: FilterField.replyContent,
+              op: FilterOp.contains,
+              values: [FilterMigration.goodsUrlPrefix],
+            ),
+          ),
+          legacyReply(
+            2,
+            const FilterCondition(
+              field: FilterField.replyContent,
+              op: FilterOp.matches,
+              values: [FilterMigration.atOnlyPattern],
+            ),
+          ),
+          legacyReply(
+            3,
+            FilterCondition(
+              field: FilterField.replyContent,
+              op: FilterOp.matches,
+              values: [FilterMigration.atCountPattern(3)],
+            ),
+          ),
+          // 用户自己写的同条件规则不能动。
+          FilterRule(
+            id: 4,
+            targets: const {FilterTarget.reply},
+            conditions: const [
+              FilterCondition(
+                field: FilterField.replyContent,
+                op: FilterOp.contains,
+                values: [FilterMigration.goodsUrlPrefix],
+              ),
+            ],
+          ),
+          // 别的旧关键词迁移规则也不能动。
+          legacyReply(
+            5,
+            const FilterCondition(
+              field: FilterField.replyContent,
+              op: FilterOp.contains,
+              values: ['剧透'],
+            ),
+          ),
+        ],
+      );
+      final out = FilterMigration.dropMigratedToggles(config);
+      expect(out.dropped, 3);
+      expect(out.changed, isTrue);
+      expect(out.config.rules.map((rule) => rule.id), [4, 5]);
     });
 
-    test('关掉开关不删已迁出来的规则，只留一句说明', () {
-      final first = FilterMigration.mergeLegacyToggles(FilterConfig.empty, {
-        'antiGoodsReply': '1',
-      });
-      final second = FilterMigration.mergeLegacyToggles(first.config, {
-        'antiGoodsReply': '0',
-      });
-      expect(second.changed, isTrue);
-      expect(second.config.rules, hasLength(1));
-      expect(
-        second.config.warnings.any((note) => note.contains('已关闭')),
-        isTrue,
-      );
-    });
-
-    test('从没设置过的开关不产生规则也不写快照', () {
-      final result = FilterMigration.mergeLegacyToggles(FilterConfig.empty, {});
-      expect(result.changed, isFalse);
-      expect(result.config.rules, isEmpty);
-      expect(result.config.legacySnapshot, isEmpty);
+    test('没有可清规则时原样返回', () {
+      final out = FilterMigration.dropMigratedToggles(FilterConfig.empty);
+      expect(out.changed, isFalse);
+      expect(out.dropped, 0);
+      expect(out.config.rules, isEmpty);
     });
   });
 }

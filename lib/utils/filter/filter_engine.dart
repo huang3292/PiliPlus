@@ -30,6 +30,20 @@ class FilterSubject {
   /// `1` 表示会员仍在有效期内。
   final int? vipStatus;
 
+  /// 评论场景：当前视频的简介，供 [FilterField.replyEqualsIntro] 比对。
+  final String? videoIntro;
+
+  /// 评论场景：是否带货（正文前缀或结构化 urls 命中）。
+  final bool? replyIsGoods;
+
+  /// 动态场景：是否为带货动态（结构化 additional.type）。
+  final bool? dynIsGoods;
+
+  /// 视频场景：点赞率(%)、播放量、时长(秒)，供阈值预设规则使用。
+  final int? videoLikeRatio;
+  final int? videoView;
+  final int? videoDuration;
+
   const FilterSubject({
     this.uid,
     this.nickname,
@@ -46,6 +60,12 @@ class FilterSubject {
     this.officialType,
     this.vipType,
     this.vipStatus,
+    this.videoIntro,
+    this.replyIsGoods,
+    this.dynIsGoods,
+    this.videoLikeRatio,
+    this.videoView,
+    this.videoDuration,
   });
 
   int? get uidLength => uid?.toString().length;
@@ -82,6 +102,15 @@ class FilterSubject {
     FilterField.official => _normalizedOfficial,
     FilterField.vipType => vipType,
     FilterField.vipEffective => vipEffective,
+    // 「评论正文 == 视频简介」：缺任一侧都按放行（null），不误伤。
+    FilterField.replyEqualsIntro => videoIntro == null || replyContent == null
+        ? null
+        : replyContent!.trim() == videoIntro!.trim(),
+    FilterField.dynIsGoods => dynIsGoods,
+    FilterField.replyIsGoods => replyIsGoods,
+    FilterField.videoLikeRatio => videoLikeRatio,
+    FilterField.videoView => videoView,
+    FilterField.videoDuration => videoDuration,
   };
 
   /// 空字符串跟「接口没给这个字段」按同一件事处理：反向条件（不包含、
@@ -272,7 +301,7 @@ class FilterEngine {
     );
     if (legacy != null) return emit(legacy);
     if (trace != null && trace.isEmpty) {
-      final applicable = _config.rules
+      final applicable = _config.allRules
           .where((rule) => rule.enabled && rule.targets.contains(target))
           .length;
       trace.add('该范围启用的规则有 $applicable 条，没有一条命中');
@@ -296,7 +325,8 @@ class FilterEngine {
       // 谁先命中就按谁；区分它们只为了日志和遮罩提示说人话。
       FilterSource.localBlacklist || FilterSource.official => 1,
       FilterSource.manual => 2,
-      FilterSource.legacy => 3,
+      // 内置预设和旧关键词迁移同档：都是升级带过来的统一隐藏规则。
+      FilterSource.legacy || FilterSource.preset => 3,
     };
 
     FilterDebug.recordJudged();
@@ -494,10 +524,15 @@ class FilterEngine {
     List<String>? trace,
   }) {
     FilterDecision? best;
-    for (final rule in _config.rules) {
+    for (final rule in _config.allRules) {
       if (!rule.enabled || !rule.targets.contains(target)) continue;
       if (rule.source.isExplicit != explicitOnly) continue;
-      if ((rule.source == FilterSource.legacy) != legacyOnly) continue;
+      // preset 和 legacy 都是升级带来的统一隐藏规则，同一档处理。
+      if ((rule.source == FilterSource.legacy ||
+              rule.source == FilterSource.preset) !=
+          legacyOnly) {
+        continue;
+      }
       if (!_ruleHits(
         rule,
         subject,

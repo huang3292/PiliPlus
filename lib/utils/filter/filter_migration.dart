@@ -94,17 +94,13 @@ abstract final class FilterMigration {
     );
   }
 
-  /// 旧版三个「评论去噪」开关。它们以前在数据层直接把条目扔掉，不走规则；
-  /// 新版用规则表达同一条判定，升级后自动补规则，用户不用重配。
-  static const legacyToggleKeys = [
-    'antiGoodsReply',
-    'blockAtOnlyReply',
-    'blockReplyAtCount',
-  ];
-
+  /// 旧版三个「评论去噪」开关（带货 / 只含 @ / @ 数量）现在统一成内置预设，
+  /// 不再往 [FilterConfig.rules] 里补规则：预设只可禁用不可删除，状态走独立
+  /// key，用户升级前后看到的开关数量和位置都一致。
+  ///
   /// 带货评论的文本特征：B 站带货链接固定走这个前缀。
-  /// 旧实现还会看 `urls` 里的 goodsItemId（消息里可能没有文本），
-  /// 那部分正则覆盖不到，继续由原开关兜底。
+  /// 结构化商品信息（`urls` 里的 goodsItemId）在正文里可能一个字都没有，
+  /// 由调用方算好布尔值带进判定，不靠正则。
   static const goodsUrlPrefix = 'https://gaoneng.bilibili.com/tetris';
 
   /// 只包含 @ 的评论。宽松处理子评论开头的「回复 @某人 :」前缀，
@@ -118,105 +114,49 @@ abstract final class FilterMigration {
   /// 差在「@ 了不存在的名字」这种情况——那种本来也是刷屏。
   static String atCountPattern(int count) => '(?:@[^\\s@:：]+\\s*){$count,}';
 
-  /// 把旧开关迁移成规则。
+  /// 中间版本（把三个旧开关补成 `legacy` 规则的那一版）留下的副本清掉。
   ///
-  /// 只做「开启 → 建规则」这一个方向：关掉开关时不删已有规则，
-  /// 和旧关键词的处理方式一致，避免静默删掉用户后来改过的规则。
-  /// 原开关本身不动（不写回 false），迁移是叠加而不是替换，随时可回退。
-  static ({FilterConfig config, bool changed}) mergeLegacyToggles(
-    FilterConfig config,
-    Map<String, String> values,
-  ) {
-    final rules = [...config.rules];
-    final warnings = [...config.warnings];
-    final snapshot = {...config.legacySnapshot};
-    var nextId = 1;
+  /// 只看条件与旧迁移逻辑逐字一致的规则，用户自己改过、或者手写了同样条件的
+  /// `manual` 规则都不动——删除用户数据比留一条重复规则危险得多。
+  static ({FilterConfig config, bool changed, int dropped})
+  dropMigratedToggles(FilterConfig config) {
+    final kept = <FilterRule>[];
+    var dropped = 0;
     for (final rule in config.rules) {
-      if (rule.id >= nextId) nextId = rule.id + 1;
-    }
-    for (final entry in config.officialBlacklist) {
-      if (entry.id >= nextId) nextId = entry.id + 1;
-    }
-    for (final exempt in config.exempts) {
-      if (exempt.id >= nextId) nextId = exempt.id + 1;
-    }
-    var added = 0;
-    var changed = false;
-
-    void sync(String key, String label, FilterCondition? condition) {
-      final current = (values[key] ?? '').trim();
-      final previous = snapshot['toggle:$key'] ?? '';
-      if (current == previous) return;
-      changed = true;
-      snapshot['toggle:$key'] = current;
-      if (condition == null) {
-        if (previous.isNotEmpty && previous != '0') {
-          warnings.add('旧设置「$label」已关闭，此前迁移出来的规则还留着，可在本地隐藏里删掉');
-        }
-        return;
+      if (rule.source == FilterSource.legacy && _isMigratedToggleRule(rule)) {
+        dropped++;
+        continue;
       }
-      final rule = FilterRule(
-        id: nextId,
-        targets: const {FilterTarget.reply},
-        source: FilterSource.legacy,
-        // 旧开关的语义就是「这条不显示」，动作保持完全隐藏；
-        // 跟着评论默认的折叠走会让升级后突然多出一堆折叠条。
-        action: FilterAction.remove,
-        conditions: [condition],
-      );
-      if (!rules.any((old) => _sameRule(old, rule))) {
-        rules.add(rule);
-        added++;
-      }
-      nextId++;
+      kept.add(rule);
     }
-
-    sync(
-      'antiGoodsReply',
-      '屏蔽带货评论',
-      values['antiGoodsReply'] == '1'
-          ? const FilterCondition(
-              field: FilterField.replyContent,
-              op: FilterOp.contains,
-              values: [goodsUrlPrefix],
-            )
-          : null,
-    );
-    sync(
-      'blockAtOnlyReply',
-      '屏蔽只包含 @ 的评论',
-      values['blockAtOnlyReply'] == '1'
-          ? const FilterCondition(
-              field: FilterField.replyContent,
-              op: FilterOp.matches,
-              values: [atOnlyPattern],
-            )
-          : null,
-    );
-    final atCount = int.tryParse((values['blockReplyAtCount'] ?? '').trim());
-    sync(
-      'blockReplyAtCount',
-      '屏蔽评论 @ 数量',
-      atCount != null && atCount > 0
-          ? FilterCondition(
-              field: FilterField.replyContent,
-              op: FilterOp.matches,
-              values: [atCountPattern(atCount)],
-            )
-          : null,
-    );
-
-    if (added > 0) {
-      warnings.add('已把 $added 个旧版评论开关迁移成规则（动作是完全隐藏），原开关保留未动');
+    if (dropped == 0) {
+      return (config: config, changed: false, dropped: 0);
     }
     return (
-      config: config.copyWith(
-        rules: rules,
-        warnings: warnings,
-        legacySnapshot: snapshot,
-      ),
-      changed: changed,
+      config: config.copyWith(rules: kept),
+      changed: true,
+      dropped: dropped,
     );
+  }
+
+  static bool _isMigratedToggleRule(FilterRule rule) {
+    if (rule.targets.length != 1 ||
+        !rule.targets.contains(FilterTarget.reply) ||
+        rule.conditions.length != 1) {
+      return false;
+    }
+    final condition = rule.conditions.single;
+    if (condition.field != FilterField.replyContent ||
+        condition.values.length != 1) {
+      return false;
+    }
+    final value = condition.values.single;
+    if (condition.op == FilterOp.contains) {
+      return value == goodsUrlPrefix;
+    }
+    if (condition.op != FilterOp.matches) return false;
+    return value == atOnlyPattern ||
+        (value.startsWith('(?:@[^\\s@:：]+\\s*){') && value.endsWith(',}'));
   }
 
   static bool _sameRule(FilterRule a, FilterRule b) {

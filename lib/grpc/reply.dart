@@ -8,14 +8,9 @@ import 'package:PiliPlus/utils/filter/filter_engine.dart';
 import 'package:PiliPlus/utils/filter/filter_judge.dart';
 import 'package:PiliPlus/utils/filter/filter_marks.dart';
 import 'package:PiliPlus/utils/filter/filter_rule.dart';
-import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:fixnum/fixnum.dart';
 
 abstract final class ReplyGrpc {
-  static bool antiGoodsReply = Pref.antiGoodsReply;
-  static var blockAtOnlyReply = Pref.blockAtOnlyReply;
-  static var blockReplyAtCount = Pref.blockReplyAtCount;
-
   // static Future replyInfo({required int rpid}) {
   //   return _request(
   //     GrpcUrl.replyInfo,
@@ -31,70 +26,20 @@ abstract final class ReplyGrpc {
           url.extra.hasGoodsItemId() ||
           url.extra.hasGoodsPrefetchedCache());
 
-  // ref BiliRoamingX
+  /// 带货评论：正文里带带货链接，或者 `urls` 里带结构化的商品信息
+  /// （后者正文可能一个字都没有，纯文本规则接不住）。
+  ///
+  /// ref BiliRoamingX
   @pragma('vm:prefer-inline')
-  static bool _needRemoveGoodGrpc(ReplyInfo reply) {
+  static bool _isGoodsReply(ReplyInfo reply) {
     return (reply.content.urls.isNotEmpty &&
             reply.content.urls.values.any(_hasGoods)) ||
         reply.content.message.contains(Constants.goodsUrlPrefix);
   }
 
-  static bool _blockAtOnlyReply(ReplyInfo reply) {
-    if (!blockAtOnlyReply) return false;
-
-    final content = reply.content;
-    final atNameToMid = content.atNameToMid;
-    if (atNameToMid.isEmpty) return false;
-    if (content.emotes.isNotEmpty || content.pictures.isNotEmpty) return false;
-
-    final message = content.message;
-    final length = message.length;
-
-    int i = 0;
-
-    if (reply.root != reply.parent) {
-      i = message.indexOf(':') + 1;
-      if (i <= 0) return false;
-    }
-
-    var hasAt = false;
-    while (i < length) {
-      var c = message.codeUnitAt(i);
-
-      if (c case 0x20 /* ` ` */ || 0x0A /* `\n` */ ) {
-        i++;
-        continue;
-      }
-
-      if (c != 0x40 /* `@` */ ) return false;
-
-      i++;
-      final nameStart = i;
-
-      while (i < length) {
-        c = message.codeUnitAt(i);
-        if (c case 0x20 || 0x40 || 0x0A) {
-          break;
-        }
-        i++;
-      }
-
-      if (i == nameStart) return false;
-      final name = message.substring(nameStart, i);
-      if (!atNameToMid.containsKey(name)) return false;
-
-      hasAt = true;
-    }
-
-    return hasAt;
-  }
-
-  static bool _blockReplyAtCount(ReplyInfo reply) {
-    return blockReplyAtCount != null &&
-        reply.content.atNameToMid.length >= blockReplyAtCount!;
-  }
-
-  static FilterDecision decisionFor(ReplyInfo reply) {
+  /// [intro] 是当前视频的简介，供「屏蔽复制简介评论」预设比对；
+  /// 拿不到就传 null，规则会按缺数据放行。
+  static FilterDecision decisionFor(ReplyInfo reply, {String? intro}) {
     final member = reply.member;
     final mid = reply.mid.toInt();
     final message = reply.content.message;
@@ -111,22 +56,27 @@ abstract final class ReplyGrpc {
             : null,
         vipType: member.hasVipType() ? member.vipType.toInt() : null,
         vipStatus: member.hasVipStatus() ? member.vipStatus.toInt() : null,
+        videoIntro: intro,
+        replyIsGoods: _isGoodsReply(reply),
       ),
     );
   }
 
   /// 命中隐藏时不删条目：结论按 rpid 记进 [FilterMarks]，评论 item 自己渲染
-  /// 成折叠条。返回 true 表示这条真的不进列表——用户把动作设成了「直接移除」，
-  /// 或者属于带货、@ 刷屏这类质量过滤（那些不是隐藏功能，不该占位）。
-  static bool hideOrRemove(ReplyInfo reply, {bool forceMark = false}) {
-    if (_blockReplyAtCount(reply) ||
-        _blockAtOnlyReply(reply) ||
-        (antiGoodsReply && _needRemoveGoodGrpc(reply))) {
-      return true;
-    }
-    final decision = decisionFor(reply);
+  /// 成折叠条。返回 true 表示这条真的不进列表——用户把动作设成了「完全隐藏」
+  /// （内置预设「带货评论 / @ 刷屏 / 复制简介」的动作就是它）。
+  static bool hideOrRemove(
+    ReplyInfo reply, {
+    bool forceMark = false,
+    String? intro,
+  }) {
+    final decision = decisionFor(reply, intro: intro);
     if (!decision.isHidden) return false;
-    if (decision.shouldRemove && !forceMark) return true;
+    if (decision.shouldRemove) {
+      // 根评论不能从会话里拿掉，否则整串楼都打不开；也不适合插折叠条，
+      // 就保持原样（和升级前的行为一致）。
+      return !forceMark;
+    }
     FilterMarks.put(FilterTarget.reply, reply.id.toString(), decision);
     return false;
   }
@@ -140,6 +90,7 @@ abstract final class ReplyGrpc {
     int emptyPageSkips = 0,
     Set<String>? seenOffsets,
     // Int64? cursorNext,
+    String? intro,
   }) async {
     final res = await GrpcReq.request(
       GrpcUrl.mainList,
@@ -160,18 +111,18 @@ abstract final class ReplyGrpc {
       // keyword filter
       if (response.hasUpTop()) {
         final topReply = response.upTop;
-        if (hideOrRemove(topReply)) {
+        if (hideOrRemove(topReply, intro: intro)) {
           response.clearUpTop();
         } else {
-          topReply.replies.removeWhere(hideOrRemove);
+          topReply.replies.removeWhere((i) => hideOrRemove(i, intro: intro));
         }
       }
 
       if (response.replies.isNotEmpty) {
         response.replies.removeWhere((item) {
-          final dropped = hideOrRemove(item);
+          final dropped = hideOrRemove(item, intro: intro);
           if (item.replies.isNotEmpty) {
-            item.replies.removeWhere(hideOrRemove);
+            item.replies.removeWhere((i) => hideOrRemove(i, intro: intro));
           }
           return dropped;
         });
@@ -192,6 +143,7 @@ abstract final class ReplyGrpc {
             offset: nextOffset,
             emptyPageSkips: emptyPageSkips + 1,
             seenOffsets: seen,
+            intro: intro,
           );
         }
       }

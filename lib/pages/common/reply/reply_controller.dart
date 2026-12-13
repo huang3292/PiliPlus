@@ -146,18 +146,9 @@ abstract class ReplyController<R> extends CommonListController<R, ReplyInfo> {
     }
   }
 
-  late final _filterIntro = Pref.filterIntro;
+  /// 当前视频/专栏的简介，交给「屏蔽复制简介评论」预设比对。
+  /// 由详情页控制器填进来，拉评论时随请求一起带下去。
   String? intro;
-  @pragma('vm:prefer-inline')
-  void _removeIntro(MainListReply data) {
-    final intro = this.intro;
-    if (intro != null &&
-        intro.isNotEmpty &&
-        _filterIntro &&
-        data.replies.isNotEmpty) {
-      data.replies.removeWhere((i) => i.content.message.trim() == intro);
-    }
-  }
 
   @override
   bool customHandleResponse(bool isRefresh, Success<R> response) {
@@ -177,8 +168,6 @@ abstract class ReplyController<R> extends CommonListController<R, ReplyInfo> {
       cursor: data.cursor,
       offset: data.paginationReply.nextOffset,
     );
-
-    _removeIntro(data);
 
     return false;
   }
