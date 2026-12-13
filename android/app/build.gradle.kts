@@ -83,7 +83,9 @@ android {
         }
         // profile 包：AOT 编译（性能接近 release），但保留日志输出能力、
         // 用 debug 签名、包名带 .debug 和正式版共存。用于真机排查过滤问题。
-        create("profile") {
+        // Flutter 插件已经预置了 profile buildType，这里只能取出来配置，
+        // 用 create 会报 "BuildType with that name already exists"。
+        getByName("profile") {
             isDebuggable = true
             applicationIdSuffix = ".debug"
         }
