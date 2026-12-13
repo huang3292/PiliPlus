@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:math';
 
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
+import 'package:PiliPlus/grpc/reply.dart' show ReplyGrpc;
 import 'package:PiliPlus/common/widgets/scroll_physics.dart' show ReloadMixin;
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/constants.dart';
@@ -132,10 +133,14 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
           videoDetailCtr.cover.value = response.pic ?? '';
         }
         if (videoDetailCtr.showReply) {
+          final intro = response.desc?.trim();
+          // 同步给 ReplyGrpc：评论卡片是 stateless，取不到 controller，
+          // 「屏蔽复制简介评论」预设靠这个静态简介比对。
+          ReplyGrpc.videoIntro = intro;
           try {
             Get.find<VideoReplyController>(tag: heroTag)
               ..count.value = response.stat?.reply ?? 0
-              ..intro = response.desc?.trim();
+              ..intro = intro;
           } catch (_) {}
         }
       } catch (_) {}

@@ -11,6 +11,12 @@ import 'package:PiliPlus/utils/filter/filter_rule.dart';
 import 'package:fixnum/fixnum.dart';
 
 abstract final class ReplyGrpc {
+  /// 当前视频简介，供「屏蔽复制简介评论」预设比对。
+  ///
+  /// 评论卡片是 stateless widget，拿不到 controller，所以走这个静态字段；
+  /// 切换视频时会覆盖，缺数据时规则按放行处理。
+  static String? videoIntro;
+
   // static Future replyInfo({required int rpid}) {
   //   return _request(
   //     GrpcUrl.replyInfo,
@@ -40,6 +46,8 @@ abstract final class ReplyGrpc {
   /// [intro] 是当前视频的简介，供「屏蔽复制简介评论」预设比对；
   /// 拿不到就传 null，规则会按缺数据放行。
   static FilterDecision decisionFor(ReplyInfo reply, {String? intro}) {
+    // 卡片调用点拿不到 controller，回退到视频详情写入的静态简介。
+    intro ??= videoIntro;
     final member = reply.member;
     final mid = reply.mid.toInt();
     final message = reply.content.message;
