@@ -77,4 +77,47 @@ void main() {
     expect(bodyBox.size.height, greaterThan(0));
     expect(bodyBox.size.height, screenHeight - appBar.preferredSize.height);
   });
+
+  // 项目里有两种 appBar 不是 PreferredSizeWidget：SizedBox(45) / Container(45)，
+  // 它们自带固定高度，走 fallback 分支必须仍然正常，body 不能被顶飞。
+  for (final (name, appBar) in <(String, Widget)>[
+    ('SizedBox', const SizedBox(height: 45)),
+    ('Container', const SizedBox(height: 45)),
+  ]) {
+    testWidgets('自带高度的 $name appBar 不影响 body', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SimpleScaffold(
+            appBar: appBar,
+            body: const SizedBox(key: Key('body'), child: Text('body')),
+          ),
+        ),
+      );
+
+      expect(tester.takeException(), isNull);
+      final scaffoldBox =
+          tester.renderObject(find.byType(SimpleScaffold)) as RenderBox;
+      final bodyBox =
+          tester.renderObject(find.byKey(const Key('body'))) as RenderBox;
+      expect(bodyBox.size.height, greaterThan(0));
+      expect(bodyBox.size.height, lessThan(scaffoldBox.size.height));
+    });
+  }
+
+  testWidgets('无 appBar 时 body 占满整屏', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: SimpleScaffold(
+          body: SizedBox(key: Key('body'), child: Text('body')),
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+    final scaffoldBox =
+        tester.renderObject(find.byType(SimpleScaffold)) as RenderBox;
+    final bodyBox =
+        tester.renderObject(find.byKey(const Key('body'))) as RenderBox;
+    expect(bodyBox.size.height, scaffoldBox.size.height);
+  });
 }
