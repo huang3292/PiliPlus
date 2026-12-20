@@ -216,18 +216,19 @@ class UidHideStore {
         return true;
       }
     }
-    final indexed = (List<UidHideRule>.of(
-      list,
-    )..add(rule)).asMap().entries.toList();
-    indexed.sort((a, b) {
+    int compare(MapEntry<int, UidHideRule> a, MapEntry<int, UidHideRule> b) {
       final t = a.value.typeOrder.compareTo(b.value.typeOrder);
       if (t != 0) {
         return t;
       }
       final s = b.value.action.severity.compareTo(a.value.action.severity);
       return s != 0 ? s : a.key.compareTo(b.key);
-    });
-    _rules[scene] = indexed.map((e) => e.value).toList();
+    }
+
+    final sorted = (List<UidHideRule>.of(
+      list,
+    )..add(rule)).asMap().entries.toList()..sort(compare);
+    _rules[scene] = sorted.map((e) => e.value).toList();
     return true;
   }
 
