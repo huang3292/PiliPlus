@@ -173,37 +173,31 @@ class _SceneTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = UidHideStore.instance;
-    return ViewSafeArea.bottom(
-      child: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(child: _buildDefaultSelector(context, store)),
-          Obx(
-            () {
-              final rules = store.rulesOf(scene);
-              if (rules.isEmpty) {
-                return SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Center(
-                      child: Text(
-                        '暂无规则',
-                        style: TextTheme.of(context).bodyMedium,
-                      ),
-                    ),
-                  ),
-                );
-              }
-              return SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) =>
-                      _buildRuleTile(context, store, rules[index]),
-                  childCount: rules.length,
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(child: _buildDefaultSelector(context, store)),
+        Obx(
+          () {
+            final rules = store.rulesOf(scene);
+            if (rules.isEmpty) {
+              return const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: Text('暂无规则')),
                 ),
               );
-            },
-          ),
-        ],
-      ),
+            }
+            return SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (context, index) =>
+                    _buildRuleTile(context, store, rules[index]),
+                childCount: rules.length,
+              ),
+            );
+          },
+        ),
+        const ViewSafeArea.bottom(),
+      ],
     );
   }
 
