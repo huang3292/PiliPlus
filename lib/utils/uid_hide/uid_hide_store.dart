@@ -68,47 +68,66 @@ class UidHideStore {
   }
 
   void load() {
-    final raw = GStorage.setting.get(UidHideStoreKey.config) as String?;
-    if (raw == null || raw.isEmpty) {
+    final rawValue = GStorage.setting.get(UidHideStoreKey.config);
+    if (rawValue is! String) {
+      _reset();
       return;
     }
+    if (rawValue.isEmpty) {
+      _reset();
+      return;
+    }
+    dynamic decoded;
     try {
-      final json = jsonDecode(raw);
-      if (json is! Map) {
-        return;
-      }
-      _disabled = json['disabled'] == true;
-      final defaults = json['defaults'];
-      if (defaults is Map) {
-        for (final scene in UidHideScene.values) {
-          final action = UidHideAction.fromName(
-            defaults[scene.name] as String?,
-          );
-          if (action != null && action != UidHideAction.defaultAction) {
-            _defaults[scene] = action;
-          }
-        }
-      }
-      final rules = json['rules'];
-      if (rules is Map) {
-        final next = <UidHideScene, List<UidHideRule>>{
-          for (final scene in UidHideScene.values) scene: <UidHideRule>[],
-        };
-        for (final scene in UidHideScene.values) {
-          final list = rules[scene.name];
-          if (list is List) {
-            for (final item in list) {
-              final rule = UidHideRule.fromJson(item);
-              if (rule != null) {
-                next[scene]!.add(rule);
-              }
-            }
-          }
-        }
-        _rules = next;
-      }
+      decoded = jsonDecode(rawValue);
     } catch (_) {
-      // 脏数据按空配置处理，保存时整体覆盖
+      return;
+    }
+    if (decoded is! Map) {
+      return;
+    }
+    final json = decoded;
+    final nextDefaults = Map<UidHideScene, UidHideAction>.of(_defaults);
+    final defaults = json['defaults'];
+    if (defaults is Map) {
+      for (final scene in UidHideScene.values) {
+        final action = UidHideAction.fromName(defaults[scene.name] as String?);
+        if (action != null && action != UidHideAction.defaultAction) {
+          nextDefaults[scene] = action;
+        }
+      }
+    }
+    final nextRules = <UidHideScene, List<UidHideRule>>{
+      for (final scene in UidHideScene.values) scene: <UidHideRule>[],
+    };
+    final rules = json['rules'];
+    if (rules is Map) {
+      for (final scene in UidHideScene.values) {
+        final list = rules[scene.name];
+        if (list is! List) {
+          continue;
+        }
+        for (final item in list) {
+          final rule = UidHideRule.fromJson(item);
+          if (rule != null) {
+            nextRules[scene]!.add(rule);
+          }
+        }
+      }
+    }
+    _disabled = json['disabled'] == true;
+    _defaults
+      ..clear()
+      ..addAll(nextDefaults);
+    _rules = nextRules;
+    revision.value++;
+  }
+
+  void _reset() {
+    _disabled = false;
+    for (final scene in UidHideScene.values) {
+      _defaults[scene] = UidHideAction.hide;
+      _rules[scene] = [];
     }
   }
 
@@ -150,21 +169,17 @@ class UidHideStore {
     await save();
   }
 
-  /// 内容页「隐藏此人」与手动添加：写入三个分区，动作均为「按照默认隐藏」
+  /// 内容页「隐藏此人」与手动添加：写入三个分区，动作均为「按照默认隐藏」；
+  /// 已存在的规则保持原动作，不被降级覆盖
   Future<bool> addUser(String rawUid) async {
     final uid = normalizeUid(rawUid);
     if (uid == null) {
       return false;
     }
+    final rule = UidHideRule.forUid(uid, UidHideAction.defaultAction);
     var changed = false;
-    final rule = UidHideRule(
-      matchType: UidHideMatchType.equals,
-      uid: uid,
-      length: null,
-      action: UidHideAction.defaultAction,
-    );
     for (final scene in UidHideScene.values) {
-      changed |= _upsert(scene, rule);
+      changed |= _upsert(scene, rule, replaceExisting: false);
     }
     if (changed) {
       await save();
@@ -172,39 +187,47 @@ class UidHideStore {
     return changed;
   }
 
-  /// 手动添加细则规则（单分区）
+  /// 手动添加细则规则（单分区）：同值规则覆盖动作
   Future<bool> addRule(UidHideScene scene, UidHideRule rule) async {
-    final changed = _upsert(scene, rule);
+    final changed = _upsert(scene, rule, replaceExisting: true);
     if (changed) {
       await save();
     }
     return changed;
   }
 
-  /// 同 matchType+同值幂等覆盖动作；否则追加。equals 排前。
-  bool _upsert(UidHideScene scene, UidHideRule rule) {
+  /// 同 matchType+同值视为同一条规则。replaceExisting=true 时覆盖动作，
+  /// false 时保持原动作不动。新增规则 equals 排前、严格度降序、同序保持先来后到。
+  bool _upsert(
+    UidHideScene scene,
+    UidHideRule rule, {
+    required bool replaceExisting,
+  }) {
     final list = _rules.putIfAbsent(scene, () => []);
     for (var i = 0; i < list.length; i++) {
       final old = list[i];
       if (old.matchType == rule.matchType &&
           old.uid == rule.uid &&
           old.length == rule.length) {
-        if (old.action == rule.action) {
+        if (!replaceExisting || old.action == rule.action) {
           return false;
         }
         list[i] = rule;
         return true;
       }
     }
-    list
-      ..add(rule)
-      ..sort((a, b) {
-        final t = a.typeOrder.compareTo(b.typeOrder);
-        if (t != 0) {
-          return t;
-        }
-        return b.action.severity.compareTo(a.action.severity);
-      });
+    final indexed = (List<UidHideRule>.of(
+      list,
+    )..add(rule)).asMap().entries.toList();
+    indexed.sort((a, b) {
+      final t = a.value.typeOrder.compareTo(b.value.typeOrder);
+      if (t != 0) {
+        return t;
+      }
+      final s = b.value.action.severity.compareTo(a.value.action.severity);
+      return s != 0 ? s : a.key.compareTo(b.key);
+    });
+    _rules[scene] = indexed.map((e) => e.value).toList();
     return true;
   }
 

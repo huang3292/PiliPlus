@@ -34,24 +34,14 @@ void main() {
 
   group('UidHideRule.matches', () {
     test('equals 精确匹配', () {
-      const rule = UidHideRule(
-        matchType: UidHideMatchType.equals,
-        uid: '5430941',
-        length: null,
-        action: UidHideAction.hide,
-      );
+      final rule = UidHideRule.forUid('5430941', UidHideAction.hide);
       expect(rule.matches('5430941'), isTrue);
       expect(rule.matches('5430942'), isFalse);
       expect(rule.matches(null), isFalse);
       expect(rule.matches(''), isFalse);
     });
     test('length 按十进制位数匹配', () {
-      const rule = UidHideRule(
-        matchType: UidHideMatchType.length,
-        uid: null,
-        length: 16,
-        action: UidHideAction.mask,
-      );
+      final rule = UidHideRule.forLength(16, UidHideAction.mask);
       expect(rule.matches('3706948297951613'), isTrue);
       expect(rule.matches('5430941'), isFalse);
     });
@@ -60,18 +50,8 @@ void main() {
   group('toJson/fromJson', () {
     test('往返一致', () {
       for (final rule in [
-        const UidHideRule(
-          matchType: UidHideMatchType.equals,
-          uid: '123',
-          length: null,
-          action: UidHideAction.collapse,
-        ),
-        const UidHideRule(
-          matchType: UidHideMatchType.length,
-          uid: null,
-          length: 9,
-          action: UidHideAction.defaultAction,
-        ),
+        UidHideRule.forUid('123', UidHideAction.collapse),
+        UidHideRule.forLength(9, UidHideAction.defaultAction),
       ]) {
         expect(
           UidHideRule.fromJson(rule.toJson())?.toJson(),
@@ -96,6 +76,30 @@ void main() {
           'matchType': 'length',
           'length': 99,
           'action': 'hide',
+        }),
+        isNull,
+      );
+      expect(
+        UidHideRule.fromJson({
+          'matchType': 1,
+          'uid': '123',
+          'action': 'hide',
+        }),
+        isNull,
+      );
+      expect(
+        UidHideRule.fromJson({
+          'matchType': 'length',
+          'length': '9',
+          'action': 'hide',
+        }),
+        isNull,
+      );
+      expect(
+        UidHideRule.fromJson({
+          'matchType': 'equals',
+          'uid': '123',
+          'action': 'nope',
         }),
         isNull,
       );

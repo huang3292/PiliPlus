@@ -86,12 +86,27 @@ int? normalizeLength(int? length) {
 
 /// 细则规则：一条详细、确切的规则
 class UidHideRule {
-  const UidHideRule({
+  const UidHideRule._({
     required this.matchType,
     required this.uid,
     required this.length,
     required this.action,
   });
+
+  factory UidHideRule.forUid(String uid, UidHideAction action) => UidHideRule._(
+    matchType: UidHideMatchType.equals,
+    uid: uid,
+    length: null,
+    action: action,
+  );
+
+  factory UidHideRule.forLength(int length, UidHideAction action) =>
+      UidHideRule._(
+        matchType: UidHideMatchType.length,
+        uid: null,
+        length: length,
+        action: action,
+      );
 
   final UidHideMatchType matchType;
 
@@ -129,8 +144,13 @@ class UidHideRule {
     if (json is! Map) {
       return null;
     }
-    final matchType = UidHideMatchType.fromName(json['matchType'] as String?);
-    final action = UidHideAction.fromName(json['action'] as String?);
+    final matchTypeName = json['matchType'];
+    final actionName = json['action'];
+    if (matchTypeName is! String || actionName is! String) {
+      return null;
+    }
+    final matchType = UidHideMatchType.fromName(matchTypeName);
+    final action = UidHideAction.fromName(actionName);
     if (matchType == null || action == null) {
       return null;
     }
@@ -140,23 +160,17 @@ class UidHideRule {
         if (uid == null) {
           return null;
         }
-        return UidHideRule(
-          matchType: matchType,
-          uid: uid,
-          length: null,
-          action: action,
-        );
+        return UidHideRule.forUid(uid, action);
       case UidHideMatchType.length:
-        final length = normalizeLength(json['length'] as int?);
-        if (length == null) {
+        final length = json['length'];
+        if (length is! int) {
           return null;
         }
-        return UidHideRule(
-          matchType: matchType,
-          uid: null,
-          length: length,
-          action: action,
-        );
+        final normalized = normalizeLength(length);
+        if (normalized == null) {
+          return null;
+        }
+        return UidHideRule.forLength(normalized, action);
     }
   }
 }
