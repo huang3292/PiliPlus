@@ -7,6 +7,8 @@ import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:PiliPlus/common/widgets/uid_hide_gate.dart';
+import 'package:PiliPlus/utils/uid_hide/uid_hide_rule.dart';
 
 Widget forwardPanel(
   BuildContext context, {
@@ -47,10 +49,14 @@ Widget forwardPanel(
     );
   }
 
-  child = Container(
-    padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
-    color: theme.dividerColor.withValues(alpha: 0.08),
-    child: child,
+  child = UidHideGate(
+    scene: UidHideScene.dynamic,
+    uid: orig.modules.moduleAuthor?.mid,
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+      color: theme.dividerColor.withValues(alpha: 0.08),
+      child: child,
+    ),
   );
 
   if (isNoneMajor) {

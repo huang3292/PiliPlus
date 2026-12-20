@@ -11,6 +11,8 @@ import 'package:PiliPlus/utils/parse_bool.dart';
 import 'package:PiliPlus/utils/parse_int.dart';
 import 'package:PiliPlus/utils/parse_string.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:PiliPlus/utils/uid_hide/uid_hide_rule.dart';
+import 'package:PiliPlus/utils/uid_hide/uid_hide_store.dart';
 
 class DynamicsDataModel {
   bool? hasMore;
@@ -78,8 +80,17 @@ class DynamicsDataModel {
             continue;
           }
         }
-        if (filterBan &&
-            tempBannedList!.contains(item.modules.moduleAuthor?.mid)) {
+        final authorMid = item.modules.moduleAuthor?.mid;
+        final uidAction = UidHideStore.instance.actionFor(
+          UidHideScene.dynamic,
+          authorMid,
+        );
+        if (uidAction == UidHideAction.hide) {
+          continue;
+        }
+        if (uidAction == null &&
+            filterBan &&
+            tempBannedList!.contains(authorMid)) {
           continue;
         }
         items!.add(item);

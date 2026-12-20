@@ -39,6 +39,8 @@ import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/subtitle_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:PiliPlus/utils/wbi_sign.dart';
+import 'package:PiliPlus/utils/uid_hide/uid_hide_rule.dart';
+import 'package:PiliPlus/utils/uid_hide/uid_hide_store.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:protobuf/protobuf.dart';
@@ -107,9 +109,15 @@ abstract final class VideoHttp {
 
   static bool _filterWebRcmd(dynamic i) {
     if (i['goto'] != 'av') return true;
-    if (i['owner'] != null &&
-        GlobalData().blackMids.contains(i['owner']['mid'])) {
-      return true;
+    if (i['owner'] != null) {
+      final action = UidHideStore.instance.actionFor(
+        UidHideScene.video,
+        i['owner']['mid'],
+      );
+      if (action != null) return action == UidHideAction.hide;
+      if (GlobalData().blackMids.contains(i['owner']['mid'])) {
+        return true;
+      }
     }
     return false;
   }
@@ -121,9 +129,16 @@ abstract final class VideoHttp {
         i['can_play'] != 1) {
       return true;
     }
-    if (i['args'] != null &&
-        GlobalData().blackMids.contains(i['args']['up_id'])) {
-      return true;
+    if (i['args'] != null) {
+      final action = UidHideStore.instance.actionFor(
+        UidHideScene.video,
+        i['args']['up_id'],
+      );
+      if (action != null) {
+        if (action == UidHideAction.hide) return true;
+      } else if (GlobalData().blackMids.contains(i['args']['up_id'])) {
+        return true;
+      }
     }
     if (enableFilter &&
         i['args']?['tname'] != null &&
@@ -409,9 +424,12 @@ abstract final class VideoHttp {
       queryParameters: {'bvid': bvid},
     );
     if (res.data['code'] == 0) {
-      final items = (res.data['data'] as List?)
-          ?.whereNotBlocked((e) => e['owner']?['mid'])
-          .map((i) => HotVideoItemModel.fromJson(i));
+      final items = (res.data['data'] as List?)?.where((e) {
+        final mid = e['owner']?['mid'];
+        final action = UidHideStore.instance.actionFor(UidHideScene.video, mid);
+        if (action != null) return action != UidHideAction.hide;
+        return !GlobalData().blackMids.contains(mid);
+      }).map((i) => HotVideoItemModel.fromJson(i));
       final list = RecommendFilter.applyFilterToRelatedVideos
           ? items?.where((i) => !RecommendFilter.filterAll(i)).toList()
           : items?.toList();

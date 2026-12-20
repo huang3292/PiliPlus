@@ -59,6 +59,9 @@ import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
 import 'package:PiliPlus/utils/url_utils.dart';
 import 'package:PiliPlus/utils/utils.dart';
+import 'package:PiliPlus/common/widgets/uid_hide_gate.dart';
+import 'package:PiliPlus/utils/uid_hide/uid_hide_rule.dart';
+import 'package:PiliPlus/utils/uid_hide/uid_hide_store.dart';
 import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:collection/collection.dart' show IterableExtension;
 import 'package:fixnum/fixnum.dart';
@@ -383,13 +386,17 @@ class ReplyItemGrpc extends StatelessWidget {
       );
     }
 
-    return Material(
-      type: .transparency,
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongpress,
-        onSecondaryTap: PlatformUtils.isMobile ? null : onLongpress,
-        child: child,
+    return UidHideGate(
+      scene: UidHideScene.reply,
+      uid: replyItem.mid,
+      child: Material(
+        type: .transparency,
+        child: InkWell(
+          onTap: onTap,
+          onLongPress: onLongpress,
+          onSecondaryTap: PlatformUtils.isMobile ? null : onLongpress,
+          child: child,
+        ),
       ),
     );
   }
@@ -705,59 +712,64 @@ class ReplyItemGrpc extends StatelessWidget {
       ),
     );
 
-    return InkWell(
-      borderRadius: borderRadius,
-      onTap: () => replyReply?.call(replyItem, childReply.id.toInt()),
-      onLongPress: showMore,
-      onSecondaryTap: PlatformUtils.isMobile ? null : showMore,
-      child: Padding(
-        padding: padding,
-        child: TextEllipsis.rich(
-          style: TextStyle(
-            height: 1.6,
-            fontSize: 14,
-            color: colorScheme.onSurface.withValues(alpha: 0.85),
-          ),
-          overflow: TextOverflow.ellipsis,
-          maxLines: 2,
-          TextSpan(
-            children: [
-              TextSpan(
-                text: childReply.member.name,
-                style: TextStyle(color: colorScheme.primary),
-                recognizer: NoDeadlineTapGestureRecognizer()
-                  ..onTap = () {
-                    feedBack();
-                    Get.toNamed(
-                      '/member?mid=${childReply.member.mid}',
-                    );
-                  },
-              ),
-              if (childReply.mid == upMid) ...[
-                const TextSpan(text: ' '),
-                const WidgetSpan(
-                  alignment: .middle,
-                  child: PBadge(
-                    text: 'UP',
-                    size: .small,
-                    isStack: false,
-                    fontSize: 9,
-                    textScaleFactor: 1,
-                  ),
+    return UidHideGate(
+      scene: UidHideScene.reply,
+      uid: childReply.mid,
+      scope: UidHideGateScope.user,
+      child: InkWell(
+        borderRadius: borderRadius,
+        onTap: () => replyReply?.call(replyItem, childReply.id.toInt()),
+        onLongPress: showMore,
+        onSecondaryTap: PlatformUtils.isMobile ? null : showMore,
+        child: Padding(
+          padding: padding,
+          child: TextEllipsis.rich(
+            style: TextStyle(
+              height: 1.6,
+              fontSize: 14,
+              color: colorScheme.onSurface.withValues(alpha: 0.85),
+            ),
+            overflow: TextOverflow.ellipsis,
+            maxLines: 2,
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: childReply.member.name,
+                  style: TextStyle(color: colorScheme.primary),
+                  recognizer: NoDeadlineTapGestureRecognizer()
+                    ..onTap = () {
+                      feedBack();
+                      Get.toNamed(
+                        '/member?mid=${childReply.member.mid}',
+                      );
+                    },
                 ),
-                const TextSpan(text: ' '),
+                if (childReply.mid == upMid) ...[
+                  const TextSpan(text: ' '),
+                  const WidgetSpan(
+                    alignment: .middle,
+                    child: PBadge(
+                      text: 'UP',
+                      size: .small,
+                      isStack: false,
+                      fontSize: 9,
+                      textScaleFactor: 1,
+                    ),
+                  ),
+                  const TextSpan(text: ' '),
+                ],
+                if (childReply.root == childReply.parent)
+                  const TextSpan(text: ': ')
+                else if (childReply.mid != upMid)
+                  const TextSpan(text: ' '),
+                _buildMessage(
+                  context,
+                  colorScheme,
+                  childReply.content,
+                  childReply.replyControl,
+                ),
               ],
-              if (childReply.root == childReply.parent)
-                const TextSpan(text: ': ')
-              else if (childReply.mid != upMid)
-                const TextSpan(text: ' '),
-              _buildMessage(
-                context,
-                colorScheme,
-                childReply.content,
-                childReply.replyControl,
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1086,6 +1098,15 @@ class ReplyItemGrpc extends StatelessWidget {
     return _morePanelLayout(
       context: context,
       items: [
+        ListTile(
+          leading: const Icon(Icons.visibility_off_outlined, size: 20),
+          title: Text('隐藏此人（本地隐藏）', style: style),
+          onTap: () {
+            Get.back();
+            UidHideStore.instance.addUid(item.mid);
+            SmartDialog.showToast('已添加本地隐藏规则');
+          },
+        ),
         if (kDebugMode && GStorage.reply != null) ...[
           ListTile(
             onTap: () {

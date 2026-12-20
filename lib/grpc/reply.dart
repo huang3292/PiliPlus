@@ -5,6 +5,8 @@ import 'package:PiliPlus/grpc/grpc_req.dart';
 import 'package:PiliPlus/grpc/url.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/utils/global_data.dart';
+import 'package:PiliPlus/utils/uid_hide/uid_hide_rule.dart';
+import 'package:PiliPlus/utils/uid_hide/uid_hide_store.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:fixnum/fixnum.dart';
 
@@ -97,6 +99,14 @@ abstract final class ReplyGrpc {
   }
 
   static bool needRemoveGrpc(ReplyInfo reply) {
+    // 本地 UID 规则优先：命中后不再执行作者原有过滤
+    final uidAction = UidHideStore.instance.actionFor(
+      UidHideScene.reply,
+      reply.mid,
+    );
+    if (uidAction != null) {
+      return uidAction == UidHideAction.hide;
+    }
     return GlobalData().blackMids.contains(reply.mid.toInt()) ||
         _blockReplyAtCount(reply) ||
         _blockAtOnlyReply(reply) ||

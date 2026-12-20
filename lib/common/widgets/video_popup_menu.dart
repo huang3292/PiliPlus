@@ -11,6 +11,7 @@ import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
+import 'package:PiliPlus/utils/uid_hide/uid_hide_store.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
@@ -49,6 +50,14 @@ class VideoPopupMenu extends StatelessWidget {
       position: PopupMenuPosition.under,
       itemBuilder: (context) =>
           [
+                _VideoCustomAction(
+                  '隐藏此人（本地隐藏）',
+                  const Icon(Icons.visibility_off_outlined, size: 16),
+                  () {
+                    UidHideStore.instance.addUid(videoItem.owner.mid);
+                    SmartDialog.showToast('已添加本地隐藏规则');
+                  },
+                ),
                 if (videoItem.bvid?.isNotEmpty == true) ...[
                   _VideoCustomAction(
                     videoItem.bvid!,

@@ -390,41 +390,38 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         plPlayerController: plPlayerController,
       ),
 
-      /// 上/下一集
-      BottomControlType.skip => Row(
-        mainAxisSize: .min,
-        children: [
-          ComBtn(
-            width: widgetWidth,
-            height: 30,
-            tooltip: '上一集',
-            icon: const Icon(
-              Icons.skip_previous,
-              size: 22,
-              color: Colors.white,
-            ),
-            onTap: () {
-              if (!introController.prevPlay()) {
-                SmartDialog.showToast('已经是第一集了');
-              }
-            },
-          ),
-          ComBtn(
-            width: widgetWidth,
-            height: 30,
-            tooltip: '下一集',
-            icon: const Icon(
-              Icons.skip_next,
-              size: 22,
-              color: Colors.white,
-            ),
-            onTap: () {
-              if (!introController.nextPlay()) {
-                SmartDialog.showToast('已经是最后一集了');
-              }
-            },
-          ),
-        ],
+      /// 上一集
+      BottomControlType.pre => ComBtn(
+        width: widgetWidth,
+        height: 30,
+        tooltip: '上一集',
+        icon: const Icon(
+          Icons.skip_previous,
+          size: 22,
+          color: Colors.white,
+        ),
+        onTap: () {
+          if (!introController.prevPlay()) {
+            SmartDialog.showToast('已经是第一集了');
+          }
+        },
+      ),
+
+      /// 下一集
+      BottomControlType.next => ComBtn(
+        width: widgetWidth,
+        height: 30,
+        tooltip: '下一集',
+        icon: const Icon(
+          Icons.skip_next,
+          size: 22,
+          color: Colors.white,
+        ),
+        onTap: () {
+          if (!introController.nextPlay()) {
+            SmartDialog.showToast('已经是最后一集了');
+          }
+        },
       ),
 
       /// 时间进度
@@ -632,10 +629,10 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                   ),
                 ),
               ],
-              child: const SizedBox(
+              child: SizedBox(
                 width: widgetWidth,
                 height: 30,
-                child: Icon(
+                child: const Icon(
                   Icons.translate,
                   size: 18,
                   color: Colors.white,
@@ -836,7 +833,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     List<BottomControlType> userSpecifyItemLeft = [
       .playOrPause,
       .time,
-      if (plPlayerController.isFileSource || anySeason) .skip,
+      if (!isNotFileSource || anySeason) ...[.pre, .next],
     ];
 
     final flag = isFullScreen || plPlayerController.isDesktopPip;

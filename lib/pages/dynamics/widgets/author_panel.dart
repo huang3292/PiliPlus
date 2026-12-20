@@ -26,6 +26,7 @@ import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/request_utils.dart';
 import 'package:PiliPlus/utils/share_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:PiliPlus/utils/uid_hide/uid_hide_store.dart';
 import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -227,6 +228,15 @@ class AuthorPanel extends StatelessWidget {
                     ),
                   ),
                 ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.visibility_off_outlined, size: 20),
+                title: const Text('隐藏此人（本地隐藏）'),
+                onTap: () {
+                  Get.back();
+                  UidHideStore.instance.addUid(moduleAuthor.mid);
+                  SmartDialog.showToast('已添加本地隐藏规则');
+                },
               ),
               if (bvid != null)
                 ListTile(

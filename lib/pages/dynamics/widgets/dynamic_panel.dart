@@ -10,6 +10,8 @@ import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:PiliPlus/common/widgets/uid_hide_gate.dart';
+import 'package:PiliPlus/utils/uid_hide/uid_hide_rule.dart';
 
 class DynamicPanel extends StatelessWidget {
   final DynamicItemModel item;
@@ -60,7 +62,7 @@ class DynamicPanel extends StatelessWidget {
 
     void showMore() => _imageSaveDialog(context, authorWidget.morePanel);
 
-    final child = Material(
+    Widget child = Material(
       type: MaterialType.transparency,
       child: InkWell(
         onTap:
@@ -120,6 +122,11 @@ class DynamicPanel extends StatelessWidget {
           ],
         ),
       ),
+    );
+    child = UidHideGate(
+      scene: UidHideScene.dynamic,
+      uid: item.modules.moduleAuthor?.mid,
+      child: child,
     );
     if (isSave || (isDetail && !isDetailPortraitW)) {
       return child;
